@@ -28,8 +28,10 @@ function fetchValues(path: string, names: string[]) {
 		);
 		if (error) throw new Error(`AWS CLIを起動できません（${error.message}）`);
 		if (status !== 0) {
+			// 権限のエラー文には、アカウントIDが入る
+			const reason = stderr.trim().replace(/\b\d{12}\b/g, "<アカウントID>");
 			throw new Error(
-				`SSMから取得できません: ${stderr.trim()}\n認証の期限切れなら aws sso login --profile ${process.env.AWS_PROFILE} を実行します`,
+				`SSMから取得できません: ${reason}\n認証の期限切れなら aws sso login --profile ${process.env.AWS_PROFILE} を実行します`,
 			);
 		}
 		for (const { Name, Value } of (JSON.parse(stdout) as Response).Parameters) {

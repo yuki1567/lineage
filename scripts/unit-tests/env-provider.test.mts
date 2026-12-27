@@ -85,6 +85,12 @@ test.each([
 		"development",
 		/Token has expired[\s\S]*aws sso login --profile app-dev /,
 	],
+	[
+		"権限がない",
+		{ error: "User: arn:aws:sts::123456789012:assumed-role/x is denied" },
+		"development",
+		/arn:aws:sts::<アカウントID>:assumed-role\/x is denied/,
+	],
 	["本番を指定した", {}, "production", /development か worktree/],
 ])("%sときは、値を渡さず理由だけを返す", (_, store, environment, reason) => {
 	const { status, messages } = run("up", store, environment);
