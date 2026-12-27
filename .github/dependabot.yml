@@ -1,0 +1,45 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # 改ざんされた版をすぐに取り込まないように、公開から待つ
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    # 改ざんされた版をすぐに取り込まないように、公開から待つ
+    cooldown:
+      default-days: 7
+    groups:
+      docker:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    # 改ざんされた版をすぐに取り込まないように、公開から待つ
+    cooldown:
+      default-days: 7
+    groups:
+      docker-compose:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directories: [/, /.github/actions/*]
+    schedule:
+      interval: weekly
+    # 改ざんされた版をすぐに取り込まないように、公開から待つ
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]

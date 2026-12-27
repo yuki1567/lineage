@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/checks/source.sh
+      # 手元と同じ環境とDBで動かす。ブラウザは要らないので、devの1つ手前を使う
+      - run: docker build --target pnpm -t pnpm .
+      - run: docker compose -p ci up -d --wait db
+      - run: >-
+          docker run -d --init --name test --network ci_default -v "$PWD:/app"
+          --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI pnpm sleep infinity
+      - run: docker exec test pnpm install --frozen-lockfile
+      - run: docker exec test pnpm lint
+      - run: docker exec test pnpm typecheck
+      - run: docker exec test pnpm test
+
+  # SPA：本番用のイメージを作り、通しのテストを動かす
+  spa:
+    if: github.event_name == 'push' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgres://app@db:5432/app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/project-setup
+      - run: docker build --target spa -t app .
+      - run: docker compose -p ci up -d --wait db
+      - run: docker run --rm --network ci_default -e DATABASE_URL app node packages/db/src/migrate.ts
+      - run: docker run -d --name app --network ci_default -p 127.0.0.1:8080:3000 -e DATABASE_URL app
+      - run: curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/health
+      - run: pnpm test:e2e --project=spa
+        env:
+          E2E_URL: http://127.0.0.1:8080
+      - run: bash .github/checks/scan-image.sh app
+      - if: failure()
+        run: docker logs app
+
+  # マージに必須のチェック。ほかのジョブを足したら needs にも足す
+  result:
+    # 飛ばされた必須のチェックは合格として扱われるので、Draftの間は別の名前にする
+    name: ${{ (github.event_name == 'push' || !github.event.pull_request.draft) && 'check' || 'check (Draft)' }}
+    # always() がないと、ほかのジョブが失敗したときに飛ばされ、合格として扱われる
+    if: always() && (github.event_name == 'push' || !github.event.pull_request.draft)
+    needs: [test, spa]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: jq -e 'all(.[]; .result == "success")' <<<"$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}

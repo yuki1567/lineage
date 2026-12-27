@@ -1,0 +1,61 @@
+{
+  "enabledMcpjsonServers": ["context7", "playwright"],
+  "permissions": {
+    "deny": [
+      "Edit(/.githooks/**)",
+      "Edit(/.security/**)",
+      "Edit(/.claude/rules/harness.md)",
+      "Edit(/.claude/skills/design/**)",
+      "Edit(/.claude/skills/create-issue/**)",
+      "Edit(/.claude/skills/full-review/**)",
+      "Edit(/.github/workflows/ai-*.yml)",
+      "Edit(/.github/scripts/ai-*.sh)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.mcp.json)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if grep -qE 'git.*push' && [ \"$(git -C \"$CLAUDE_PROJECT_DIR\" config core.hooksPath)\" != .githooks ]; then echo '機密情報検査が有効になっていません。bash .security/setup.sh を実行してからpushしてください' >&2; exit 2; fi"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "file=$(jq -r .tool_input.file_path) || exit 2; case $file in \"$CLAUDE_PROJECT_DIR\"/*) ;; *) exit 0 ;; esac; cd \"$(git -C \"${file%/*}\" rev-parse --show-toplevel)\" && [ -f .claude/hooks/project-lint.sh ] || exit 0; bash .claude/hooks/project-lint.sh \"$file\" >&2 || exit 2"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" || exit 0; script=.security/check-files.sh; if [ ! -f $script ]; then git cat-file -e HEAD:$script 2>/dev/null || exit 0; echo \"共通ハーネスの $script がありません。git restore --staged --worktree -- $script で戻してください\" >&2; exit 2; fi; bash $script hook || exit 2"
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" || exit 0; script=.security/check-files.sh; if [ ! -f $script ]; then git cat-file -e HEAD:$script 2>/dev/null || exit 0; echo \"共通ハーネスの $script がありません。git restore --staged --worktree -- $script で戻してください\" >&2; exit 2; fi; bash $script hook || exit 2"
+          }
+        ]
+      }
+    ]
+  }
+}

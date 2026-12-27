@@ -1,0 +1,22 @@
+{
+	"name": "api",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./app": "./src/app.ts"
+	},
+	"scripts": {
+		"dev": "node --watch src/server.ts",
+		"typecheck": "tsc"
+	},
+	"dependencies": {
+		"@hono/node-server": "catalog:",
+		"contracts": "workspace:*",
+		"db": "workspace:*",
+		"drizzle-orm": "catalog:",
+		"hono": "catalog:",
+		"hono-openapi": "1.7.0",
+		"utils": "workspace:*",
+		"zod": "catalog:"
+	}
+}

@@ -1,0 +1,50 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"ignoreUnknown": true,
+		"includes": [
+			"**",
+			"!**/*.md",
+			"!packages/db/migrations",
+			"!**/routeTree.gen.ts",
+			"!.claude",
+			"!.security",
+			"!.mcp.json",
+			"!.github/workflows/ai-*.yml"
+		]
+	},
+	"linter": {
+		"rules": {
+			"style": {
+				"useReadonlyClassProperties": {
+					"level": "error",
+					"options": { "checkAllProperties": true }
+				}
+			},
+			"suspicious": {
+				"noVar": "error"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": [
+				"apps/*/src/**",
+				"packages/*/src/**",
+				"!packages/utils/src/load-env.ts"
+			],
+			"linter": {
+				"rules": {
+					"style": {
+						"noProcessEnv": "error"
+					}
+				}
+			}
+		}
+	]
+}
