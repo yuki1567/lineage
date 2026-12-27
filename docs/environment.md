@@ -95,10 +95,10 @@ node scripts/setup-aws.mts <アプリ> --user <SSOの利用者名>
    node scripts/setup-aws.mts <アプリ> --repo <所有者>/<リポジトリ>
    ```
 
-2. 最後に表示されるロールと、リージョンを、GitHubに登録する。
+2. 最後に表示されるロールと、リージョンを、GitHubに登録する。ロールはアカウントIDを含むので、公開ログで隠れるSecretに入れる。
 
    ```sh
-   gh variable set AI_AWS_ROLE
+   gh secret set AI_AWS_ROLE
    gh variable set AI_AWS_REGION
    ```
 
