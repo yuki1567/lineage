@@ -83,7 +83,7 @@ const app = createApp(testDb.db);
 const response = await app.request("/api/health");
 ```
 
-画面の結合テストは、ファイル名を `.test.tsx` にする。ブラウザの代わりにhappy-domで動き、描画と操作にはTesting Libraryを使う。APIの応答は、`fetch` を差し替えて決める。差し替えと描画した画面は、テストごとに自動で片付く。
+画面を描画するテストは、単体も結合も、ファイル名を `.test.tsx` にする。ブラウザの代わりにhappy-domで動き、描画と操作にはTesting Libraryを使う。APIの応答は、`fetch` を差し替えて決める。差し替えと描画した画面は、テストごとに自動で片付く。
 
 ```tsx
 vi.stubGlobal("fetch", async () => Response.json([]));
@@ -154,7 +154,6 @@ SPAで動かす。本番のコンテナは `spa` の1つで、APIが画面のフ
 SSRに切り替えても動くように、SPAのうちから次を守る。
 
 - **`window` や `localStorage` は、`useEffect` か操作への反応の中で使う。** 部品の本体と `loader` は、サーバーでも動く。
-- **APIは `apps/web/src/api.ts` を通して呼ぶ。** サーバーとブラウザで接続先が違うため。
 - **ファイルの一番外側に、書き換えられる値を置かない。** サーバーでは全員のアクセスで共有される。APIも同じ。Lintでは検出しない。
 - **フォームは、Reactが動き出すまで無効にする**（`@tanstack/react-router` の `useHydrated`）。動き出す前の入力と送信は失われる。
 

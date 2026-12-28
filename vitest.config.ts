@@ -14,12 +14,10 @@ export default defineConfig({
 			},
 			{
 				test: {
-					name: "screen",
-					include: ["apps/web/src/integration-tests/**/*.test.tsx"],
+					name: "dom",
+					include: ["apps/web/src/**/*.test.tsx"],
 					environment: "happy-dom",
-					setupFiles: "apps/web/src/integration-tests/setup.ts",
-					// Vitestでは api.ts のサーバー側の処理が動くので、接続先が要る
-					env: { API_URL: "http://api.test" },
+					setupFiles: "apps/web/vitest.setup.ts",
 				},
 			},
 		],
