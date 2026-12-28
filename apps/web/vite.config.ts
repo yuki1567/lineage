@@ -1,3 +1,4 @@
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "utils/load-env";
@@ -22,6 +23,7 @@ export default defineConfig(({ command, isPreview }) => ({
 	plugins: [
 		tanstackStart({ spa: { enabled: env.WEB_SPA === "true" } }),
 		react(),
+		tailwindcss(),
 	],
 	...(command === "build" && { ssr: { noExternal: true } }),
 	server: {

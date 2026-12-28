@@ -18,6 +18,11 @@
 			"!.github/workflows/ai-*.yml"
 		]
 	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
+	},
 	"linter": {
 		"rules": {
 			"style": {
