@@ -7,7 +7,7 @@ export const Route = createRootRoute({
 		meta: [
 			{ charSet: "utf-8" },
 			{ name: "viewport", content: "width=device-width, initial-scale=1.0" },
-			{ title: "lineage" },
+			{ title: "家系図" },
 		],
 		links: [{ rel: "stylesheet", href: styles }],
 	}),
@@ -20,7 +20,7 @@ function Document({ children }: { children: ReactNode }) {
 			<head>
 				<HeadContent />
 			</head>
-			<body>
+			<body className="m-0 bg-white font-sans text-[15px] leading-[1.6] text-text">
 				{children}
 				<Scripts />
 			</body>

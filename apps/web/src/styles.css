@@ -1,2 +1,45 @@
 /* 範囲を絞らないと、本番のイメージでビルド結果まで読み、CSSのファイル名がHTMLとずれる */
 @import "tailwindcss" source("./");
+
+/* 画面の幅が700px以下（700pxを含む）。`max-[700px]` は700pxちょうどを含まない */
+@custom-variant phone (@media (width <= 700px));
+
+/* 色と書体は mock.html に合わせる */
+@theme {
+	--color-ink: #142b50;
+	--color-ink-hover: #25466f;
+	--color-text: #292929;
+	--color-sub: #626a76;
+	--color-line: #e5e7eb;
+	--color-field-line: #d1d6dd;
+	--color-tint: #eff2f6;
+	--color-danger: #b3372b;
+	--color-required: #d3381c;
+	--color-hover: #f4f6fa;
+	--color-disabled: #f0f1f4;
+	--color-backdrop: #101d3059;
+	--color-male: #1d4273;
+	--color-male-bg: #cfe0f5;
+	--color-female: #7d2a49;
+	--color-female-bg: #f6d3df;
+	--color-living: #1f5138;
+	--color-living-bg: #d3eadd;
+	--color-deceased: #4a4161;
+	--color-deceased-bg: #e3deee;
+	--color-unknown: #454c57;
+	--color-unknown-bg: #dde1e6;
+	--font-mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
+	--font-sans: "Hiragino Sans", "Yu Gothic", sans-serif;
+}
+
+@layer base {
+	:focus-visible {
+		outline: 2px solid var(--color-ink);
+		outline-offset: 2px;
+	}
+	button,
+	input {
+		font: inherit;
+		color: inherit;
+	}
+}

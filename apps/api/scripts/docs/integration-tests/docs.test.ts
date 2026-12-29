@@ -1,6 +1,7 @@
 import { globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inputErrorSchema } from "contracts";
+import { tableNames } from "db";
 import { startTestDb } from "db/testing";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
@@ -67,8 +68,11 @@ test("DBの資料に、列、制約、INDEXが載る", async () => {
 		sql`create index docs_test_items_name on docs_test_items (name)`,
 	);
 
-	const files = await databaseDocs(db, { docs_test_items: "品物" });
-	expect(Object.keys(files)).toEqual(["database/docs_test_items.md"]);
+	const files = await databaseDocs(db, {
+		...tableNames,
+		docs_test_items: "品物",
+	});
+	expect(Object.keys(files)).toContain("database/docs_test_items.md");
 	const text = files["database/docs_test_items.md"];
 	expect(text).toContain("# 品物");
 	expect(text).toContain("| id | uuid |  |  | 主キー |");

@@ -64,3 +64,20 @@ test("項目の分からないエラーは、項目ごとの文を作らない",
 	expect(await callApi(response).catch(fieldMessages)).toEqual({});
 	expect(fieldMessages(new TypeError("fetch failed"))).toEqual({});
 });
+
+test.each([
+	["year_required", "年を入力してください"],
+	["month_required", "月を入力してください"],
+	["invalid_date", "正しい日付を入力してください"],
+	["future_date", "今日までの日付を入力してください"],
+	["before_birth", "生年月日以後の日付を入力してください"],
+])("日付の誤り（%s）は、決めた文にする", async (format, message) => {
+	const issue = { path: ["birthDate"], code: "invalid_format", format };
+	const response = Response.json(
+		{ code: "invalid_input", fields: [issue] },
+		{ status: 400 },
+	);
+	expect(await callApi(response).catch(fieldMessages)).toEqual({
+		birthDate: message,
+	});
+});

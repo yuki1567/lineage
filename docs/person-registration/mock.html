@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人物の登録（モック）</title>
+<style>
+:root {
+  --ink: #142b50;
+  --ink-hover: #25466f;
+  --text: #292929;
+  --sub: #626a76;
+  --line: #e5e7eb;
+  --field-line: #d1d6dd;
+  --tint: #eff2f6;
+  --danger: #b3372b;
+  --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 15px/1.6 "Hiragino Sans", "Yu Gothic", sans-serif; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+header { display: flex; align-items: center; gap: 60px; height: 78px; padding: 0 6%; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); }
+.brand, h1, h2, .name { font-family: var(--mincho); font-weight: 600; letter-spacing: .06em; }
+.brand, h1, h2 { color: var(--ink); }
+.brand { font-size: 23px; }
+.tab { border-bottom: 3px solid var(--ink); color: var(--ink); font-weight: 600; line-height: 71px; }
+
+main { width: min(1020px, 90%); margin: 44px auto 120px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+h1, h2 { margin: 0; }
+h1 { font-size: 30px; }
+h1 small { margin-left: 6px; color: var(--sub); font: 14px "Hiragino Sans", "Yu Gothic", sans-serif; letter-spacing: 0; }
+
+.btn { height: 38px; padding: 0 18px; border: 1px solid var(--field-line); border-radius: 8px; background: #fff; white-space: nowrap; cursor: pointer; }
+.btn:hover { background: #f4f6fa; }
+.btn.main { border-color: var(--ink); background: var(--ink); color: #fff; }
+.btn.main:hover { background: var(--ink-hover); }
+
+table { width: 100%; border-collapse: collapse; }
+th { padding: 8px 16px; border-block: 1px solid var(--line); color: var(--sub); font-size: 13px; font-weight: 400; text-align: left; }
+td { height: 56px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.name { font-size: 17px; font-weight: 400; }
+th:first-child { padding-left: 70px; }
+.name span { display: flex; align-items: center; gap: 16px; }
+.face { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--tint); color: var(--ink); }
+.to { margin: 0 10px; color: var(--sub); font-style: normal; }
+.none { color: var(--sub); }
+.face svg { width: 22px; height: 22px; fill: currentColor; }
+.tag { display: inline-block; padding: 1px 12px; border-radius: 999px; background: var(--on-bg); color: var(--on); font-size: 13px; }
+
+dialog h2 { margin-bottom: 26px; font-size: 25px; text-align: center; }
+.empty { padding: 88px 16px; border-block: 1px solid var(--line); text-align: center; }
+.empty h2 { font-size: 22px; }
+.empty p { margin: 10px 0 26px; color: var(--sub); font-size: 14px; }
+
+dialog { width: min(580px, 94%); max-height: 94dvh; padding: 0; border: 0; border-radius: 18px; color: inherit; }
+dialog::backdrop { background: #101d3059; }
+form { padding: 28px 34px 0; }
+.close { position: absolute; top: 18px; right: 20px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 24px; line-height: 1; cursor: pointer; }
+.close:hover { background: #f4f6fa; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+fieldset { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+legend, .label { display: block; margin-bottom: 6px; padding: 0; font-weight: 600; }
+input:not([type=radio]) { width: 100%; height: 38px; padding: 0 14px; border: 1px solid var(--field-line); border-radius: 8px; background: #fff; }
+input[aria-invalid=true] { border-color: var(--danger); }
+input[name=fullName] { max-width: 248px; }
+.required { margin-left: 4px; color: #d3381c; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices label { display: flex; align-items: center; position: relative; height: 38px; padding: 0 18px; border: 1px solid var(--field-line); border-radius: 999px; font-size: 14px; cursor: pointer; }
+.male { --on: #1d4273; --on-bg: #cfe0f5; }
+.female { --on: #7d2a49; --on-bg: #f6d3df; }
+.living { --on: #1f5138; --on-bg: #d3eadd; }
+.deceased { --on: #4a4161; --on-bg: #e3deee; }
+.unknown { --on: #454c57; --on-bg: #dde1e6; }
+.choices label:hover { background: #f4f6fa; }
+.choices label:has(:checked) { border-color: var(--on); background: var(--on-bg); color: var(--on); }
+.choices label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.choices input { position: absolute; opacity: 0; }
+.date { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.date input:not([type=radio]) { flex: 1; min-width: 0; padding: 0 8px; text-align: right; }
+.date input:first-child { flex: 1.6; }
+.date input:disabled { background: #f0f1f4; cursor: not-allowed; }
+.note { margin: 7px 0 0; color: var(--sub); font-size: 13px; }
+.note:empty { display: none; }
+.note.error { color: var(--danger); }
+.actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 12px; margin-top: 28px; padding: 18px 0 24px; border-top: 1px solid var(--line); background: #fff; }
+.actions .btn { min-width: 130px; }
+
+.states { position: fixed; bottom: 14px; left: 50%; display: flex; gap: 14px; padding: 8px 16px; transform: translateX(-50%); border-radius: 8px; background: #292929; color: #fff; font-size: 12px; white-space: nowrap; }
+.states a { color: #cfe0ff; }
+
+@media (max-width: 700px) {
+  header { gap: 30px; }
+  main { margin-top: 28px; }
+  h1 { font-size: 24px; }
+  .btn { padding: 0 14px; }
+  thead { display: none; }
+  table, tbody { display: block; }
+  tbody { border-top: 1px solid var(--line); }
+  tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  td { display: block; height: auto; padding: 0; border: 0; font-size: 13px; }
+  td:nth-child(2), td:nth-child(3) { display: none; }
+  .name { font-size: 17px; }
+  td:last-child { padding: 4px 0 0 54px; }
+  form { padding: 24px 18px 0; }
+  .pair.dates { display: block; }
+  .actions .btn { flex: 1; min-width: 0; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z"/></symbol></svg>
+<header><div class="brand">家系図</div><span class="tab">家族</span></header>
+<main>
+  <div class="bar">
+    <h1>家族 <small id="count">4人</small></h1>
+    <button class="btn main" type="button" data-open id="add">＋ 人物追加</button>
+  </div>
+  <table id="list">
+    <thead><tr><th>氏名</th><th>性別</th><th>存命状況</th><th>生没年月日</th></tr></thead>
+    <tbody>
+      <tr><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 太郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag deceased">故人</span></td><td><span>1901年<i class="to">〜</i>1978年4月</span></td></tr>
+      <tr><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 花子</span></td><td><span class="tag female">女性</span></td><td><span class="tag deceased">故人</span></td><td><span>1908年11月3日<i class="to">〜</i><span class="none">不明</span></span></td></tr>
+      <tr><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>架空 一郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag living">存命</span></td><td><span>1955年7月21日<i class="to">〜</i></span></td></tr>
+      <tr><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>ミホン</span></td><td><span class="tag unknown">不明</span></td><td><span class="tag unknown">不明</span></td><td><span class="none">—</span></td></tr>
+    </tbody>
+  </table>
+  <div class="empty" id="empty" hidden>
+    <h2>まだ誰もいません</h2>
+    <p>最初の1人を追加しましょう。</p>
+    <button class="btn main" type="button" data-open>＋ 人物追加</button>
+  </div>
+</main>
+
+<dialog id="dialog" aria-labelledby="title">
+  <form novalidate>
+    <h2 id="title">人物追加</h2>
+    <button class="close" type="button" data-close aria-label="閉じる">×</button>
+    <label><span class="label">氏名<span class="required" aria-hidden="true">*</span></span><input name="fullName" required autocomplete="off" aria-describedby="name-note"></label>
+    <p class="note" id="name-note"></p>
+    <fieldset>
+      <legend>性別<span class="required" aria-hidden="true">*</span></legend>
+      <div class="choices"><label class="male"><input type="radio" name="sex" required value="male" checked>男性</label><label class="female"><input type="radio" name="sex" required value="female">女性</label><label class="unknown"><input type="radio" name="sex" required value="unknown">不明</label></div>
+    </fieldset>
+    <fieldset>
+      <legend>存命状況<span class="required" aria-hidden="true">*</span></legend>
+      <div class="choices"><label class="living"><input type="radio" name="life" required value="living" checked>存命</label><label class="deceased"><input type="radio" name="life" required value="deceased">故人</label><label class="unknown"><input type="radio" name="life" required value="unknown">不明</label></div>
+    </fieldset>
+    <div class="pair dates">
+      <fieldset>
+        <legend>生年月日</legend>
+        <div class="date"><input inputmode="numeric" aria-label="生年月日の年">年<input inputmode="numeric" aria-label="生年月日の月">月<input inputmode="numeric" aria-label="生年月日の日">日</div>
+      </fieldset>
+      <fieldset id="death">
+        <legend>没年月日</legend>
+        <div class="date"><input inputmode="numeric" aria-label="没年月日の年">年<input inputmode="numeric" aria-label="没年月日の月">月<input inputmode="numeric" aria-label="没年月日の日">日</div>
+      </fieldset>
+    </div>
+    <div class="actions">
+      <button class="btn" type="button" data-close>やめる</button>
+      <button class="btn main" type="submit">登録</button>
+    </div>
+  </form>
+</dialog>
+
+<nav class="states" aria-label="モックの表示の切り替え"><span>モックの表示：</span><a href="#list">一覧</a><a href="#empty">0件</a><a href="#modal">モーダル</a><a href="#error">入力の誤り</a></nav>
+
+<script>
+const $ = (selector) => document.querySelector(selector);
+const dialog = $("#dialog");
+const form = $("form");
+const nameInput = form.fullName;
+
+function showError(on) {
+  $("#name-note").classList.toggle("error", on);
+  $("#name-note").textContent = on ? "入力してください" : "";
+  nameInput.setAttribute("aria-invalid", on);
+}
+function updateDeath() {
+  $("#death").disabled = form.life.value !== "deceased";
+}
+function open() {
+  form.reset();
+  updateDeath();
+  showError(false);
+  if (!dialog.open) dialog.showModal();
+  nameInput.focus();
+}
+function show() {
+  const state = location.hash.slice(1);
+  dialog.close();
+  $("#list").hidden = $("#add").hidden = $("#count").hidden = state === "empty";
+  $("#empty").hidden = state !== "empty";
+  if (state === "modal" || state === "error") open();
+  if (state === "error") showError(true);
+}
+for (const button of document.querySelectorAll("[data-open]")) button.onclick = open;
+for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => dialog.close();
+form.onchange = updateDeath;
+form.onsubmit = (event) => {
+  event.preventDefault();
+  if (!nameInput.value.trim()) {
+    showError(true);
+    nameInput.focus();
+  } else dialog.close();
+};
+addEventListener("hashchange", show);
+show();
+</script>
+</body>
+</html>
