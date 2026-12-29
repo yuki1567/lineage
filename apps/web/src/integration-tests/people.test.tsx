@@ -713,3 +713,44 @@ test("没年月日の誤りは、没年月日の下に出る。生年月日の�
 	);
 	expect(puts(calls)).toHaveLength(0);
 });
+
+test("500人いても、ページを分けずに全員を登録の新しい順に出す", async () => {
+	const people = Array.from({ length: 500 }, (_, i) =>
+		person({
+			id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+			fullName: `人物${i}`,
+		}),
+	);
+	fakeServer(people);
+	render(<PeoplePage />);
+	await screen.findByText("人物0");
+	expect(screen.getByText("500人")).toBeTruthy();
+	const rows = screen.getAllByRole("row").slice(1);
+	expect(rows).toHaveLength(500);
+	expect(rows[0]?.textContent).toContain("人物0");
+	expect(rows[499]?.textContent).toContain("人物499");
+});
+
+test("登録が成功したあとに開き直すと、入力は空から始まり、最初の選択に戻っている", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	let dialog = await openDialog();
+	await userEvent.click(within(dialog).getByRole("radio", { name: "女性" }));
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	await fill(dialog, { name: "見本", birth: ["1901", "", ""] });
+	await submit(dialog);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+	dialog = await openDialog();
+	expect(field(dialog, "氏名").value).toBe("");
+	expect(field(dialog, "生年月日の年").value).toBe("");
+	expect(
+		(within(dialog).getByRole("radio", { name: "男性" }) as HTMLInputElement)
+			.checked,
+	).toBe(true);
+	expect(
+		(within(dialog).getByRole("radio", { name: "存命" }) as HTMLInputElement)
+			.checked,
+	).toBe(true);
+	expect(field(dialog, "没年月日の年").disabled).toBe(true);
+});

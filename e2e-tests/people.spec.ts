@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./test.ts";
 
 // 同じDBに何度登録しても、ほかの人物と区別できるようにする
@@ -87,4 +88,92 @@ test("幅700px以下では氏名と生没年月日だけを出し、701pxでは�
 	await expect(row.getByText("存命", { exact: true })).toBeHidden();
 	await expect(row.getByText(name)).toBeVisible();
 	await expect(row.getByText("1955年 〜")).toBeVisible();
+});
+
+const openDialog = async (page: Page) => {
+	await page
+		.getByRole("button", { name: /人物追加/ })
+		.first()
+		.click();
+	return page.getByRole("dialog", { name: "人物追加" });
+};
+
+test("同じ氏名も登録でき、あとから登録した人物が上に出る。開き直すと入力は空に戻る", async ({
+	page,
+}) => {
+	const name = uniqueName();
+	await page.goto("/");
+	for (const birthYear of ["1950", "1960"]) {
+		const dialog = await openDialog(page);
+		await expect(dialog.getByRole("textbox", { name: "氏名" })).toHaveValue("");
+		await expect(dialog.getByRole("radio", { name: "男性" })).toBeChecked();
+		await expect(dialog.getByRole("radio", { name: "存命" })).toBeChecked();
+		await expect(
+			dialog.getByRole("textbox", { name: "没年月日の年" }),
+		).toBeDisabled();
+		await dialog.getByRole("textbox", { name: "氏名" }).fill(` ${name} `);
+		await dialog.getByRole("textbox", { name: "生年月日の年" }).fill(birthYear);
+		await dialog.getByRole("button", { name: "登録" }).click();
+		await expect(dialog).toBeHidden();
+	}
+	const rows = page.getByRole("row").filter({ hasText: name });
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0)).toContainText("1960年 〜");
+	await expect(rows.nth(1)).toContainText("1950年 〜");
+	await expect(page.getByRole("row").nth(1)).toContainText("1960年 〜");
+});
+
+test("没年月日は故人のときだけ保存され、故人以外に変えると保存されない", async ({
+	page,
+}) => {
+	const name = uniqueName();
+	await page.goto("/");
+	const dialog = await openDialog(page);
+	await dialog.getByRole("textbox", { name: "氏名" }).fill(name);
+	await dialog.getByRole("radio", { name: "故人" }).check({ force: true });
+	await dialog.getByRole("textbox", { name: "生年月日の年" }).fill("1901");
+	await dialog.getByRole("textbox", { name: "没年月日の年" }).fill("1978");
+	await dialog.getByRole("radio", { name: "存命" }).check({ force: true });
+	await expect(
+		dialog.getByRole("textbox", { name: "没年月日の年" }),
+	).toBeDisabled();
+	await expect(
+		dialog.getByRole("textbox", { name: "没年月日の年" }),
+	).toHaveValue("1978");
+	await dialog.getByRole("button", { name: "登録" }).click();
+	await expect(dialog).toBeHidden();
+
+	await page.reload();
+	const row = page.getByRole("row").filter({ hasText: name });
+	await expect(row).toContainText("1901年 〜");
+	await expect(row).not.toContainText("1978");
+});
+
+test("Escキーで確認なしに閉じ、入力は捨てる", async ({ page }) => {
+	await page.goto("/");
+	let dialog = await openDialog(page);
+	await dialog.getByRole("textbox", { name: "氏名" }).fill("途中");
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+
+	dialog = await openDialog(page);
+	await expect(dialog.getByRole("textbox", { name: "氏名" })).toHaveValue("");
+});
+
+test("幅700pxでは、モーダルの生年月日と没年月日が縦に並び、701pxでは横に並ぶ", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 701, height: 900 });
+	await page.goto("/");
+	const dialog = await openDialog(page);
+	const birth = dialog.getByRole("textbox", { name: "生年月日の年" });
+	const death = dialog.getByRole("textbox", { name: "没年月日の年" });
+	const top = async (locator: typeof birth) =>
+		(await locator.boundingBox())?.y ?? Number.NaN;
+	expect(await top(birth)).toBe(await top(death));
+
+	await page.setViewportSize({ width: 700, height: 900 });
+	await expect
+		.poll(async () => (await top(death)) > (await top(birth)))
+		.toBe(true);
 });
