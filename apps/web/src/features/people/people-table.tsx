@@ -29,7 +29,8 @@ function LifeDates({ person }: { person: Person }) {
 		text === "不明" ? <span className="text-sub">{text}</span> : text;
 	return (
 		<span>
-			{unknown(dates.from)} 〜{dates.to && <> {unknown(dates.to)}</>}
+			{unknown(dates.from)} <span className="text-sub">〜</span>
+			{dates.to && <> {unknown(dates.to)}</>}
 		</span>
 	);
 }

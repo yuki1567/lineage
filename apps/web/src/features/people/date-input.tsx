@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toDigits } from "./to-digits.ts";
 
 export type DateFields = { year: string; month: string; day: string };
@@ -13,6 +13,7 @@ function DigitInput({
 	maxLength,
 	disabled,
 	invalid,
+	describedBy,
 	className,
 	onChange,
 }: {
@@ -21,6 +22,7 @@ function DigitInput({
 	maxLength: number;
 	disabled: boolean;
 	invalid: boolean;
+	describedBy: string;
 	className?: string | undefined;
 	onChange: (value: string) => void;
 }) {
@@ -32,6 +34,7 @@ function DigitInput({
 			autoComplete="off"
 			aria-label={label}
 			aria-invalid={invalid}
+			aria-describedby={describedBy}
 			disabled={disabled}
 			value={value}
 			className={`${inputClass} ${className ?? ""}`}
@@ -57,14 +60,18 @@ export function DateInput({
 	value,
 	disabled,
 	error,
+	reserved,
 	onChange,
 }: {
 	name: string;
 	value: DateFields;
 	disabled: boolean;
 	error: string | undefined;
+	/** 誤りの文が消えても、場所を空けておく */
+	reserved: boolean;
 	onChange: (value: DateFields) => void;
 }) {
+	const noteId = useId();
 	const part = (
 		key: keyof DateFields,
 		unit: string,
@@ -78,6 +85,7 @@ export function DateInput({
 				maxLength={maxLength}
 				disabled={disabled}
 				invalid={!!error}
+				describedBy={noteId}
 				className={className}
 				onChange={(digits) => onChange({ ...value, [key]: digits })}
 			/>
@@ -91,7 +99,12 @@ export function DateInput({
 				{part("month", "月", 2)}
 				{part("day", "日", 2)}
 			</div>
-			<p className="mt-[7px] text-[13px] text-danger empty:hidden">{error}</p>
+			<p
+				id={noteId}
+				className={`mt-[7px] text-[13px] text-danger ${reserved ? "min-h-[1lh]" : "empty:hidden"}`}
+			>
+				{error}
+			</p>
 		</>
 	);
 }
