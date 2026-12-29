@@ -87,6 +87,7 @@ export function PeoplePage() {
 			</main>
 			{adding && (
 				<AddPersonDialog
+					key={adding}
 					id={adding}
 					onClose={() => setAdding(null)}
 					onRegistered={() => {

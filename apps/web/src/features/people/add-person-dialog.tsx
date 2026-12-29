@@ -200,6 +200,11 @@ export function AddPersonDialog({
 				event.preventDefault();
 				if (!submitting) onClose();
 			}}
+			onClose={(event) => {
+				// ブラウザがEscキーでcancelを止めずに閉じたときも、状態をそろえる
+				if (submitting) event.currentTarget.showModal();
+				else onClose();
+			}}
 		>
 			<form
 				ref={form}
