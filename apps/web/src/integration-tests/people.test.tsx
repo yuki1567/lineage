@@ -1301,3 +1301,57 @@ test("日付の入力欄から外側へドラッグして離しても閉じな�
 	fireEvent.click(dialog, { clientX: 10, clientY: 10 });
 	expect(screen.getByRole("dialog")).toBeTruthy();
 });
+
+test("0件から登録した後の読み直し中は、読み込み中の表示を出さず、読み終わったら一覧に入れ替える", async () => {
+	let registered = false;
+	let release: () => void = () => {};
+	stubApi((call) => {
+		if (call.method === "PUT") {
+			registered = true;
+			return new Response(null, { status: 204 });
+		}
+		if (!registered) return Response.json([]);
+		return new Promise<Response>((resolve) => {
+			release = () =>
+				resolve(Response.json([person({ fullName: "新規 次郎" })]));
+		});
+	});
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await fill(dialog, { name: "新規 次郎" });
+	await submit(dialog);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(screen.queryByText("読み込んでいます")).toBeNull();
+	expect(screen.queryByText("読み込めませんでした")).toBeNull();
+	release();
+	expect(await screen.findByText("新規 次郎")).toBeTruthy();
+	expect(screen.queryByText("まだ誰もいません")).toBeNull();
+});
+
+test("登録した後の読み直しに失敗しても、「もう一度読み込む」で一覧が出る", async () => {
+	let registered = false;
+	let failing = true;
+	stubApi((call) => {
+		if (call.method === "PUT") {
+			registered = true;
+			return new Response(null, { status: 204 });
+		}
+		if (!registered) return Response.json([person({ fullName: "既存 一郎" })]);
+		return failing
+			? failure()()
+			: Response.json([person({ fullName: "既存 一郎" })]);
+	});
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await fill(dialog, { name: "見本" });
+	await submit(dialog);
+	expect(await screen.findByText("読み込めませんでした")).toBeTruthy();
+	expect(screen.queryByText("既存 一郎")).toBeNull();
+	expect(screen.queryByText("まだ誰もいません")).toBeNull();
+	failing = false;
+	await userEvent.click(
+		screen.getByRole("button", { name: "もう一度読み込む" }),
+	);
+	expect(await screen.findByText("既存 一郎")).toBeTruthy();
+	expect(screen.queryByText("読み込めませんでした")).toBeNull();
+});
