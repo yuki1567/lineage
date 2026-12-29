@@ -1168,7 +1168,7 @@ test("誤りの種類が変わったら、新しい文に替わる", async () =>
 	fakeServer([person()]);
 	render(<PeoplePage />);
 	const dialog = await openDialog();
-	await fill(dialog, { name: "見本", birth: ["2027", "2", "30"] });
+	await fill(dialog, { name: "見本", birth: ["2999", "2", "30"] });
 	await submit(dialog);
 	expect(within(dialog).getByText("正しい日付を入力してください")).toBeTruthy();
 	await userEvent.clear(field(dialog, "生年月日の日"));
