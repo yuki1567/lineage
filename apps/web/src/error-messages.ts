@@ -18,6 +18,11 @@ const formats: Record<string, string> = {
 	email: "メールアドレスの形で入力してください",
 	url: "URLの形で入力してください",
 	date: "日付を入力してください",
+	year_required: "年を入力してください",
+	month_required: "月を入力してください",
+	invalid_date: "正しい日付を入力してください",
+	future_date: "今日までの日付を入力してください",
+	before_birth: "生年月日以後の日付を入力してください",
 };
 
 const responseBody = (error: unknown) =>
