@@ -767,6 +767,10 @@ test("モーダルを開いた直後は、氏名の欄にフォーカスがあ�
 	render(<PeoplePage />);
 	const dialog = await openDialog();
 	expect(document.activeElement).toBe(field(dialog, "氏名"));
+	// 閉じて開き直しても、氏名の欄にフォーカスがある
+	await userEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+	const reopened = await openDialog();
+	expect(document.activeElement).toBe(field(reopened, "氏名"));
 });
 
 test("日付の誤りの文は、年・月・日の欄に aria-describedby で結び付く", async () => {
@@ -789,6 +793,15 @@ test("日付の誤りの文は、年・月・日の欄に aria-describedby で�
 	expect(
 		field(dialog, "生年月日の年").getAttribute("aria-describedby"),
 	).not.toBe(field(dialog, "没年月日の年").getAttribute("aria-describedby"));
+	// 直して文が消えたら、読み上げる説明も空になる。誤りのない没年月日の欄も空
+	await userEvent.clear(field(dialog, "生年月日の日"));
+	await userEvent.type(field(dialog, "生年月日の日"), "28");
+	for (const unit of ["年", "月", "日"])
+		expect(describedText(field(dialog, `生年月日の${unit}`))).toBe("");
+	for (const unit of ["年", "月", "日"])
+		expect(describedText(field(dialog, `没年月日の${unit}`))).toBe(
+			"正しい日付を入力してください",
+		);
 });
 
 test("一覧の「〜」は、薄い灰色（text-sub）で、前後は半角の空白のまま", async () => {
@@ -802,6 +815,34 @@ test("一覧の「〜」は、薄い灰色（text-sub）で、前後は半角の
 	const tilde = await screen.findByText("〜");
 	expect(tilde.className).toContain("text-sub");
 	expect(tilde.parentElement?.textContent).toBe("1901年 〜 1978年4月");
+});
+
+test("片方だけの日付と存命の人物でも、「〜」は「不明」と同じ薄い灰色", async () => {
+	fakeServer([
+		person({ lifeStatus: "deceased", birthDate: date(1908, 11, 3) }),
+		person({
+			id: "22222222-2222-4222-8222-222222222222",
+			lifeStatus: "deceased",
+			deathDate: date(1978, 4, null),
+		}),
+		person({
+			id: "33333333-3333-4333-8333-333333333333",
+			birthDate: date(1955, 7, 21),
+		}),
+	]);
+	render(<PeoplePage />);
+	const tildes = await screen.findAllByText("〜");
+	expect(tildes).toHaveLength(3);
+	for (const tilde of tildes) expect(tilde.className).toContain("text-sub");
+	expect(tildes.map((tilde) => tilde.parentElement?.textContent)).toEqual([
+		"1908年11月3日 〜 不明",
+		"不明 〜 1978年4月",
+		"1955年7月21日 〜",
+	]);
+	for (const unknown of screen.getAllByText("不明", {
+		selector: "span.text-sub",
+	}))
+		expect(unknown.className).toContain("text-sub");
 });
 
 const outside = (dialog: HTMLElement) => {
@@ -1042,4 +1083,221 @@ test("誤りの文が消えても、次に「登録」を押すまで場所を�
 
 	await submit(dialog);
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+test.each([
+	["今日", date(2026, 12, 29), true],
+	["今月", date(2026, 12, null), true],
+	["今年", date(2026, null, null), true],
+	["明日", date(2026, 12, 30), false],
+	["来月", date(2027, 1, null), false],
+	["来年", date(2027, null, null), false],
+])(
+	"今日が2026年12月29日のとき、%sの生年月日は送れる: %s",
+	async (_label, birth, ok) => {
+		vi.useFakeTimers({
+			toFake: ["Date"],
+			now: new Date("2026-12-29T03:00:00Z"),
+		});
+		try {
+			const { calls } = fakeServer([person()]);
+			render(<PeoplePage />);
+			const dialog = await openDialog();
+			await fill(dialog, {
+				name: "見本",
+				birth: [
+					String(birth.year),
+					birth.month ? String(birth.month) : "",
+					birth.day ? String(birth.day) : "",
+				],
+			});
+			await submit(dialog);
+			if (ok) await waitFor(() => expect(puts(calls)).toHaveLength(1));
+			else {
+				expect(within(dialog).getByText(FUTURE)).toBeTruthy();
+				expect(puts(calls)).toHaveLength(0);
+			}
+		} finally {
+			vi.useRealTimers();
+		}
+	},
+);
+
+test("存命状況が故人以外のときは、没年月日に未来の日付が残っていても送れる", async () => {
+	const { calls } = fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	await fill(dialog, { name: "見本", death: ["2999", "", ""] });
+	await userEvent.click(within(dialog).getByRole("radio", { name: "存命" }));
+	await submit(dialog);
+	await waitFor(() => expect(puts(calls)).toHaveLength(1));
+	expect(puts(calls)[0]?.body).toMatchObject({ deathDate: null });
+});
+
+test("両方の日付が未来なら、両方の下に文を出す", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	await fill(dialog, {
+		name: "見本",
+		birth: ["2998", "", ""],
+		death: ["2999", "", ""],
+	});
+	await submit(dialog);
+	expect(within(dialog).getAllByText(FUTURE)).toHaveLength(2);
+});
+
+test("氏名が101文字の誤りは、100文字に直すと消え、101文字に戻すとまた出る", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	const LONG = "100文字以内で入力してください";
+	await userEvent.click(field(dialog, "氏名"));
+	await userEvent.paste("あ".repeat(101));
+	await submit(dialog);
+	expect(within(dialog).getByText(LONG)).toBeTruthy();
+	await userEvent.type(field(dialog, "氏名"), "{Backspace}");
+	expect(within(dialog).queryByText(LONG)).toBeNull();
+	await userEvent.type(field(dialog, "氏名"), "あ");
+	expect(within(dialog).getByText(LONG)).toBeTruthy();
+});
+
+test("誤りの種類が変わったら、新しい文に替わる", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await fill(dialog, { name: "見本", birth: ["2027", "2", "30"] });
+	await submit(dialog);
+	expect(within(dialog).getByText("正しい日付を入力してください")).toBeTruthy();
+	await userEvent.clear(field(dialog, "生年月日の日"));
+	await userEvent.type(field(dialog, "生年月日の日"), "28");
+	expect(within(dialog).queryByText("正しい日付を入力してください")).toBeNull();
+	expect(within(dialog).getByText(FUTURE)).toBeTruthy();
+});
+
+test("生年月日を変えて没年月日の誤りが消えても、戻すとまた出る。生年月日の誤りだけのときは、没年月日の文を出さない", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	const BEFORE = "生年月日以後の日付を入力してください";
+	await fill(dialog, {
+		name: "見本",
+		birth: ["1950", "", ""],
+		death: ["1940", "", ""],
+	});
+	await submit(dialog);
+	expect(within(dialog).getByText(BEFORE)).toBeTruthy();
+	await userEvent.clear(field(dialog, "生年月日の年"));
+	await userEvent.type(field(dialog, "生年月日の年"), "1930");
+	expect(within(dialog).queryByText(BEFORE)).toBeNull();
+	await userEvent.clear(field(dialog, "生年月日の年"));
+	await userEvent.type(field(dialog, "生年月日の年"), "1960");
+	expect(within(dialog).getByText(BEFORE)).toBeTruthy();
+});
+
+test("生年月日だけが誤りだったとき、直した後に没年月日が生年月日より前になっても、次に「登録」を押すまで出さない", async () => {
+	const { calls } = fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	await fill(dialog, {
+		name: "見本",
+		birth: ["2999", "", ""],
+		death: ["1940", "", ""],
+	});
+	await submit(dialog);
+	expect(within(dialog).getByText(FUTURE)).toBeTruthy();
+	await userEvent.clear(field(dialog, "生年月日の年"));
+	await userEvent.type(field(dialog, "生年月日の年"), "1950");
+	expect(within(dialog).queryByText(FUTURE)).toBeNull();
+	expect(
+		within(dialog).queryByText("生年月日以後の日付を入力してください"),
+	).toBeNull();
+	await submit(dialog);
+	expect(
+		within(dialog).getByText("生年月日以後の日付を入力してください"),
+	).toBeTruthy();
+	expect(puts(calls)).toHaveLength(0);
+});
+
+test("関係のない欄を変えても、誤りの文は残る。閉じて開き直すと、文は出ていない", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	let dialog = await openDialog();
+	await fill(dialog, { name: "見本", birth: ["1901", "2", "30"] });
+	await submit(dialog);
+	await userEvent.click(within(dialog).getByRole("radio", { name: "女性" }));
+	await userEvent.type(field(dialog, "氏名"), "x");
+	expect(within(dialog).getByText("正しい日付を入力してください")).toBeTruthy();
+	await userEvent.click(within(dialog).getByRole("button", { name: "やめる" }));
+	dialog = await openDialog();
+	expect(within(dialog).queryByText("正しい日付を入力してください")).toBeNull();
+	expect(field(dialog, "生年月日の年").getAttribute("aria-invalid")).toBe(
+		"false",
+	);
+});
+
+test("外側を押して閉じてから開き直すと、性別と存命状況も最初に戻り、誤りの文は出ていない", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	let dialog = await openDialog();
+	outside(dialog);
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	await userEvent.click(within(dialog).getByRole("radio", { name: "女性" }));
+	await submit(dialog);
+	expect(within(dialog).getByText("入力してください")).toBeTruthy();
+	fireEvent.pointerDown(dialog, { clientX: 10, clientY: 10 });
+	fireEvent.click(dialog, { clientX: 10, clientY: 10 });
+	expect(screen.queryByRole("dialog")).toBeNull();
+	dialog = await openDialog();
+	expect(
+		(within(dialog).getByRole("radio", { name: "男性" }) as HTMLInputElement)
+			.checked,
+	).toBe(true);
+	expect(
+		(within(dialog).getByRole("radio", { name: "存命" }) as HTMLInputElement)
+			.checked,
+	).toBe(true);
+	expect(within(dialog).queryByText("入力してください")).toBeNull();
+});
+
+test("送信中に外側を押しても入力は残り、失敗したらモーダルは開いたまま共通の文を出す", async () => {
+	let finish: (response: Response) => void = () => {};
+	stubApi((call) =>
+		call.method === "PUT"
+			? new Promise<Response>((resolve) => {
+					finish = resolve;
+				})
+			: Response.json([]),
+	);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	outside(dialog);
+	await fill(dialog, { name: "残る" });
+	await submit(dialog);
+	fireEvent.pointerDown(dialog, { clientX: 10, clientY: 10 });
+	fireEvent.click(dialog, { clientX: 10, clientY: 10 });
+	finish(Response.json({ code: "internal_error" }, { status: 500 }));
+	expect(
+		await within(dialog).findByText(
+			"登録できませんでした。もう一度お試しください",
+		),
+	).toBeTruthy();
+	expect(field(dialog, "氏名").value).toBe("残る");
+});
+
+test("日付の入力欄から外側へドラッグして離しても閉じない", async () => {
+	fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	outside(dialog);
+	fireEvent.pointerDown(field(dialog, "生年月日の年"), {
+		clientX: 200,
+		clientY: 200,
+	});
+	fireEvent.click(dialog, { clientX: 10, clientY: 10 });
+	expect(screen.getByRole("dialog")).toBeTruthy();
 });
