@@ -4,6 +4,7 @@ import {
 	personIdSchema,
 	personInputSchema,
 	sexSchema,
+	tokyoToday,
 } from "contracts";
 import { type Db, people } from "db";
 import { asc, desc, sql } from "drizzle-orm";
@@ -11,7 +12,6 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 import { validate } from "../../middleware/validate.ts";
-import { tokyoToday } from "./today.ts";
 
 const dateResponse = z
 	.object({
