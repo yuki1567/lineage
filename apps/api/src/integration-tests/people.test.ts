@@ -253,3 +253,94 @@ test("項目が足りない本文は、400を返す", async () => {
 	await using _ = testDb;
 	expect((await put(A, { fullName: "見本" })).status).toBe(400);
 });
+
+test("前後に空白を付けた100文字の氏名は、空白を除いてから数えるので登録できる", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	const name = "あ".repeat(100);
+	expect((await put(A, body({ fullName: ` 　${name}　 ` }))).status).toBe(204);
+	expect((await list())[0]?.fullName).toBe(name);
+});
+
+test.each([
+	["小数", 1.5],
+	["負の数", -1],
+	["smallintに収まらない年", 32768],
+	["桁の大きい年", 99999999999],
+])("年が%sのときは、500ではなく400を返し、保存しない", async (_, year) => {
+	const { testDb, put, list } = await setup();
+	await using _db = testDb;
+	const response = await put(
+		A,
+		body({ birthDate: { year, month: null, day: null } }),
+	);
+	expect(response.status).toBe(400);
+	expect((await errorOf(response)).fields[0]?.path[0]).toBe("birthDate");
+	expect(await list()).toEqual([]);
+});
+
+test.each([
+	["年がない", { year: null, month: 4, day: null }, "year_required"],
+	["月がない", date(1901, null, 3), "month_required"],
+	["存在しない日付", date(1900, 2, 29), "invalid_date"],
+	["未来の日付", date(2999, null, null), "future_date"],
+])(
+	"没年月日が%sなら、path が deathDate の400を返す",
+	async (_, deathDate, format) => {
+		const { testDb, put, list } = await setup();
+		await using _db = testDb;
+		const response = await put(A, body({ lifeStatus: "deceased", deathDate }));
+		expect(response.status).toBe(400);
+		expect((await errorOf(response)).fields).toEqual([
+			expect.objectContaining({ path: ["deathDate"], format }),
+		]);
+		expect(await list()).toEqual([]);
+	},
+);
+
+test("生年月日と没年月日の誤りは、それぞれの項目で一緒に返す", async () => {
+	const { testDb, put } = await setup();
+	await using _ = testDb;
+	const response = await put(
+		A,
+		body({
+			lifeStatus: "deceased",
+			birthDate: date(1901, 2, 30),
+			deathDate: date(2999, null, null),
+		}),
+	);
+	expect(response.status).toBe(400);
+	expect((await errorOf(response)).fields.map((f) => f.path.join("."))).toEqual(
+		["birthDate", "deathDate"],
+	);
+});
+
+test("同じidで送り直すと、日付や存命状況も2回目の内容に置き換わる", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	await put(
+		A,
+		body({
+			lifeStatus: "deceased",
+			birthDate: date(1901, 2, 3),
+			deathDate: date(1978, 4, null),
+		}),
+	);
+	const second = body({ lifeStatus: "unknown", sex: "unknown" });
+	expect((await put(A, second)).status).toBe(204);
+	expect(await list()).toEqual([{ id: A, ...second }]);
+});
+
+test("人物が500人いても、全員を登録の新しい順に返す", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	const ids = Array.from(
+		{ length: 500 },
+		(_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+	);
+	for (const [i, id] of ids.entries())
+		expect((await put(id, body({ fullName: `人物${i}` }))).status).toBe(204);
+	const people = await list();
+	expect(people).toHaveLength(500);
+	expect(people.map((p) => p.id)).toEqual([...ids].reverse());
+});

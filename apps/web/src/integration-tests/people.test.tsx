@@ -682,3 +682,34 @@ test("登録は成功したが、読み直しに失敗したら、読み込み�
 	expect(await screen.findByText("読み込めませんでした")).toBeTruthy();
 	expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+test("前後に空白を付けた100文字の氏名は、空白を除いて数えるので送れる", async () => {
+	const { calls } = fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	fireEvent.change(field(dialog, "氏名"), {
+		target: { value: ` 　${"あ".repeat(100)}　 ` },
+	});
+	await submit(dialog);
+	await waitFor(() => expect(puts(calls)).toHaveLength(1));
+	expect(
+		within(dialog).queryByText("100文字以内で入力してください"),
+	).toBeNull();
+});
+
+test("没年月日の誤りは、没年月日の下に出る。生年月日の欄には出ない", async () => {
+	const { calls } = fakeServer([person()]);
+	render(<PeoplePage />);
+	const dialog = await openDialog();
+	await userEvent.click(within(dialog).getByRole("radio", { name: "故人" }));
+	await fill(dialog, { name: "見本", death: ["1901", "2", "30"] });
+	await submit(dialog);
+	expect(within(dialog).getByText("正しい日付を入力してください")).toBeTruthy();
+	expect(field(dialog, "没年月日の年").getAttribute("aria-invalid")).toBe(
+		"true",
+	);
+	expect(field(dialog, "生年月日の年").getAttribute("aria-invalid")).toBe(
+		"false",
+	);
+	expect(puts(calls)).toHaveLength(0);
+});
