@@ -16,7 +16,8 @@ export function usePeople() {
 
 	const reload = useCallback(async () => {
 		const mine = ++latest.current;
-		setState({ status: "loading" });
+		// 一覧が出ているときは、読み直している間も前の一覧を出したままにする
+		setState((now) => (now.status === "loaded" ? now : { status: "loading" }));
 		try {
 			const people = await parseResponse(api.people.$get());
 			if (mine === latest.current) setState({ status: "loaded", people });

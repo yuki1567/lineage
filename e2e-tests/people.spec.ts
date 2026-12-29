@@ -42,8 +42,6 @@ test("入力に誤りがあると、直すまで登録できない", async ({ pa
 	await dialog.getByRole("button", { name: "登録" }).click();
 	await expect(dialog.getByText("入力してください")).toBeVisible();
 
-	await expect(dialog.getByText("入力してください")).toBeVisible();
-
 	// 送らずに、画面で止める。直すと登録できる
 	const name = uniqueName();
 	await dialog.getByRole("textbox", { name: "氏名" }).fill(name);
@@ -176,4 +174,74 @@ test("幅700pxでは、モーダルの生年月日と没年月日が縦に並び
 	await expect
 		.poll(async () => (await top(death)) > (await top(birth)))
 		.toBe(true);
+});
+
+test("開いた直後は氏名の欄にフォーカスがあり、そのまま入力できる", async ({
+	page,
+}) => {
+	await page.goto("/");
+	const dialog = await openDialog(page);
+	await expect(dialog.getByRole("textbox", { name: "氏名" })).toBeFocused();
+	await page.keyboard.type("そのまま入力");
+	await expect(dialog.getByRole("textbox", { name: "氏名" })).toHaveValue(
+		"そのまま入力",
+	);
+});
+
+test("外側を押すと確認なしで閉じて入力を捨てる。入力欄から外側へドラッグして離しても閉じない", async ({
+	page,
+}) => {
+	await page.goto("/");
+	let dialog = await openDialog(page);
+	const name = dialog.getByRole("textbox", { name: "氏名" });
+	await name.fill("途中");
+	const box = await name.boundingBox();
+	if (!box) throw new Error("氏名の欄が見つからない");
+	await page.mouse.move(box.x + 5, box.y + 5);
+	await page.mouse.down();
+	await page.mouse.move(2, 2);
+	await page.mouse.up();
+	await expect(dialog).toBeVisible();
+
+	await page.mouse.click(2, 2);
+	await expect(dialog).toBeHidden();
+
+	dialog = await openDialog(page);
+	await expect(dialog.getByRole("textbox", { name: "氏名" })).toHaveValue("");
+});
+
+test("誤りの文が消えても場所を空けておき、ほかの欄やボタンの位置が動かない", async ({
+	page,
+}) => {
+	await page.goto("/");
+	const dialog = await openDialog(page);
+	await dialog.getByRole("textbox", { name: "氏名" }).fill(uniqueName());
+	await dialog.getByRole("textbox", { name: "生年月日の年" }).fill("1901");
+	await dialog.getByRole("textbox", { name: "生年月日の月" }).fill("2");
+	await dialog.getByRole("textbox", { name: "生年月日の日" }).fill("30");
+	await dialog.getByRole("button", { name: "登録" }).click();
+	await expect(dialog.getByText("正しい日付を入力してください")).toBeVisible();
+
+	const submit = dialog.getByRole("button", { name: "登録" });
+	const death = dialog.getByRole("textbox", { name: "没年月日の年" });
+	const y = async () => [
+		(await submit.boundingBox())?.y,
+		(await death.boundingBox())?.y,
+		(await dialog.boundingBox())?.y,
+	];
+	const before = await y();
+	await dialog.getByRole("textbox", { name: "生年月日の日" }).fill("28");
+	await expect(dialog.getByText("正しい日付を入力してください")).toBeHidden();
+	expect(await y()).toEqual(before);
+});
+
+test("未来の日付は、送らずに画面で止める", async ({ page }) => {
+	await page.goto("/");
+	const dialog = await openDialog(page);
+	await dialog.getByRole("textbox", { name: "氏名" }).fill(uniqueName());
+	await dialog.getByRole("textbox", { name: "生年月日の年" }).fill("2999");
+	await dialog.getByRole("button", { name: "登録" }).click();
+	await expect(
+		dialog.getByText("今日までの日付を入力してください"),
+	).toBeVisible();
 });

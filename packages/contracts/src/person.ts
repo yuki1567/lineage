@@ -79,7 +79,7 @@ const addDateIssue = (ctx: z.RefinementCtx, format: DateErrorFormat) =>
 
 /**
  * 人物1人分の完全な状態。画面もAPIも使う。
- * `today` を渡したときだけ、未来の日付を誤りにする（APIだけが日本時間の今日を渡す）
+ * `today` を渡したときだけ、未来の日付を誤りにする（画面もAPIも、日本時間の今日を渡す）
  */
 export function personInputSchema(today?: () => DateParts) {
 	const date = dateParts.nullable().superRefine((value, ctx) => {
