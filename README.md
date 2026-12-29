@@ -83,7 +83,12 @@ const app = createApp(testDb.db);
 const response = await app.request("/api/health");
 ```
 
-画面の結合テストは、まだ対象の画面がないので、描画に使う道具を入れていない。フォームや一覧を最初に作るときに入れ、`vitest.config.ts` の対象に `.test.tsx` を足す。
+画面を描画するテストは、単体も結合も、ファイル名を `.test.tsx` にする。ブラウザの代わりにhappy-domで動き、描画と操作にはTesting Libraryを使う。APIの応答は、`fetch` を差し替えて決める。差し替えと描画した画面は、テストごとに自動で片付く。
+
+```tsx
+vi.stubGlobal("fetch", async () => Response.json([]));
+render(<対象の部品 />);
+```
 
 `pnpm test` は単体と結合の両方を動かす。片方だけなら `pnpm test unit-tests` か `pnpm test integration-tests` とする。どちらのフォルダも、本番のイメージに入らない。
 
@@ -122,6 +127,7 @@ docker compose exec -e DATABASE_URL=postgres://app@db:5432/e2e web pnpm test:e2e
 - **API**は `apps/api/src/modules/<機能>/routes.ts` にまとめ、`app.ts` の `createApp` に `.route()` でつなげる。`describeRoute` の内容が資料になり、`validate` が入力の誤りを400で返す。
 - **画面**からは、`apps/web/src/api.ts` の `api` を `parseResponse` で包んで呼ぶ。APIの型が画面まで伝わる。
 - **エラー**は、APIが `{ code }` で返し、画面が `apps/web/src/error-messages.ts` の `errorMessage` で文に変える。入力の誤りは、同じファイルの `fieldMessages` で `{ 項目: 文 }` に変える。送信の前にZodで確かめた誤りも渡せる。コードは `packages/contracts/src/errors.ts` に足す。予想外のエラーは共通の処理が受けるので、APIごとに `try` で囲まない。
+- **見た目**は、Tailwind CSSのクラスで書く。色や書体は、`apps/web/src/styles.css` の `@theme` に名前を付けて決める。
 
 画面のページは `apps/web/src/routes/` にファイルを置いて増やす。URLとの対応だけを書き、中身は `apps/web/src/features/<機能>/` に置く。`routeTree.gen.ts` は起動中かビルド時に自動で作られるので、手で直さずにコミットする。
 
@@ -148,7 +154,6 @@ SPAで動かす。本番のコンテナは `spa` の1つで、APIが画面のフ
 SSRに切り替えても動くように、SPAのうちから次を守る。
 
 - **`window` や `localStorage` は、`useEffect` か操作への反応の中で使う。** 部品の本体と `loader` は、サーバーでも動く。
-- **APIは `apps/web/src/api.ts` を通して呼ぶ。** サーバーとブラウザで接続先が違うため。
 - **ファイルの一番外側に、書き換えられる値を置かない。** サーバーでは全員のアクセスで共有される。APIも同じ。Lintでは検出しない。
 - **フォームは、Reactが動き出すまで無効にする**（`@tanstack/react-router` の `useHydrated`）。動き出す前の入力と送信は失われる。
 

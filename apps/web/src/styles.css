@@ -1,0 +1,2 @@
+/* 範囲を絞らないと、本番のイメージでビルド結果まで読み、CSSのファイル名がHTMLとずれる */
+@import "tailwindcss" source("./");
