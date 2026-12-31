@@ -39,6 +39,9 @@ jobs:
     if: github.event_name == 'push' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     env:
       DATABASE_URL: postgres://app@db:5432/app
     steps:
@@ -46,10 +49,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/project-setup
+      - uses: ./.github/actions/test-env
+        with:
+          role: ${{ secrets.AI_AWS_TEST_ROLE }}
+          region: ${{ vars.AI_AWS_REGION }}
       - run: docker build --target spa -t app .
       - run: docker compose -p ci up -d --wait db
       - run: docker run --rm --network ci_default -e DATABASE_URL app node packages/db/src/migrate.ts
-      - run: docker run -d --name app --network ci_default -p 127.0.0.1:8080:3000 -e DATABASE_URL app
+      - run: docker run -d --name app --network ci_default -p 127.0.0.1:8080:3000 --env-file "$RUNNER_TEMP/api.env" -e DATABASE_URL app
       - run: curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/health
       - run: pnpm test:e2e --project=spa
         env:

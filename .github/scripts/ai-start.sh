@@ -12,7 +12,13 @@ domains=$([ ! -f "$list" ] || sed -E 's/[[:space:]]//g; /^(#|$)/d; s/^\*\././' "
 ! grep -qvE '^\.?[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' <<<"${domains:-none.invalid}" || stop "$list に、ドメインでない行があります"
 AI_DOMAINS=$(tr '\n' ' ' <<<"${domains:-none.invalid}")
 AI_USER="$(id -u):$(id -g)"
-export AI_DOMAINS AI_USER
+# 導入先が用意した処理で、テスト用の値を取る。AWSの権限は、この処理にだけ渡す
+AI_TEST_ENV=
+if [ -f .github/ai-test-env.sh ]; then
+  AI_TEST_ENV=$(bash .github/ai-test-env.sh) || stop 'テスト用の環境変数を取得できませんでした。実行ログで理由を確かめてください'
+fi
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+export AI_DOMAINS AI_USER AI_TEST_ENV
 
 files=(-f "$project" -f .github/scripts/ai-box.yaml)
 [ ! -f compose.yaml ] || files=(-f compose.yaml "${files[@]}")

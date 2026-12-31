@@ -14,6 +14,8 @@ files=$(git -c core.quotePath=false ls-files)
 report 'ルート以外にBiomeの設定があります' "$(grep -iE '(^|/)\.?biome\.jsonc?$' <<<"$files" | grep -vx biome.json || true)"
 report '検査の対象を減らすファイルがあります' "$(grep -E '(^|/)\.ignore$' <<<"$files" || true)"
 report '.gitignore の対象なのにコミットされています' "$(git -c core.quotePath=false ls-files -ci --exclude-standard)"
+# 残ると、AWSのテスト用の値より優先され続ける
+report '.ai-env.json がコミットされています' "$(grep -x '\.ai-env\.json' <<<"$files" || true)"
 report 'node_modules がコミットされています' "$(grep -E '(^|/)node_modules(/|$)' <<<"$files" || true)"
 report '重要なLintの規則を止めています' "$(search grep -nE \
   'biome-ignore.*(lint([^/a-zA-Z]|$)|lint/style([^/a-zA-Z]|$)|noProcessEnv)' -- apps packages)"

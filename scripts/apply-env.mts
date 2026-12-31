@@ -3,12 +3,12 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 
-const USAGE = `自動実装のAIが足したか変えた環境変数を、開発用の値としてAWSに反映する。使い方:
+const USAGE = `自動実装のAIが足したか変えた環境変数を、開発用とテスト用の値としてAWSに反映する。使い方:
   node scripts/apply-env.mts check   .ai-env.json の誤りと書き忘れを調べる
   node scripts/apply-env.mts apply <一覧> <変更前のコミット> <変更後のコミット>   調べてからAWSに反映する`;
 
 type Env = Record<string, string[]>;
-export type Item = { service: string; name: string } & (
+export type Item = { service: string; name: string; test?: string } & (
 	| { kind: "value"; value: string }
 	| { kind: "random" }
 	| { kind: "manual"; note: string }
@@ -26,10 +26,11 @@ function itemError(item: Record<string, unknown>) {
 	if (!Object.hasOwn(KEYS, kind))
 		return "kind は value、random、manual のどれかにする";
 	const extra: string[] = KEYS[kind as keyof typeof KEYS];
-	const keys = ["service", "name", "kind", ...extra];
+	const texts = "test" in item ? [...extra, "test"] : extra;
+	const keys = ["service", "name", "kind", ...texts];
 	if (Object.keys(item).sort().join() !== [...keys].sort().join())
 		return `項目は ${keys.join("、")} だけにする`;
-	const wrong = extra.find((key) => {
+	const wrong = texts.find((key) => {
 		const text = item[key];
 		return typeof text !== "string" || !/^\P{Cc}{1,2000}$/u.test(text);
 	});
@@ -58,6 +59,12 @@ export function findErrors(list: unknown, before: Env, after: Env) {
 		...ids(after)
 			.filter((id) => !ids(before).includes(id) && !listed.includes(id))
 			.map((id) => `${id}: env.json に足したのに、一覧にない`),
+		...list.flatMap((item, index) => {
+			const id = listed[index] as string;
+			return known.has(id) && !ids(before).includes(id) && !("test" in item)
+				? [`${id}: 足した変数には、テスト用の値の test が要る`]
+				: [];
+		}),
 	];
 }
 
@@ -71,30 +78,39 @@ function ssm(args: string[], input?: string) {
 	);
 }
 
-/** 追加か更新をして、PRに載せる1行を返す */
-function applyItem(app: string, item: Item) {
-	const id = `${item.service}/${item.name}`;
-	if (item.kind === "manual") return `- 手動で登録：\`${id}\`（${item.note}）`;
-
-	const path = `/${app}/development/${id}`;
+const find = (path: string) =>
 	// 復号しないので、登録済みの秘密の値は読まない
-	const [old] = ssm(["get-parameters", "--names", path]).Parameters;
-	if (item.kind === "random" && old) return `- 登録済み：\`${id}\``;
+	ssm(["get-parameters", "--names", path]).Parameters[0];
 
-	const type =
-		old?.Type ?? (item.kind === "random" ? "SecureString" : "String");
-	const value =
-		item.kind === "random" ? randomBytes(32).toString("base64url") : item.value;
+/** 追加か更新をして、PRに載せる結果を返す */
+function put(path: string, value: string, newType: string, old = find(path)) {
 	ssm(
 		[
-			...["put-parameter", "--name", path, "--type", type],
+			...["put-parameter", "--name", path, "--type", old?.Type ?? newType],
 			...["--value", "file:///dev/stdin", ...(old ? ["--overwrite"] : [])],
 		],
 		value,
 	);
-	return old
-		? `- 更新：\`${id}\`（前の値は、SSMの履歴のバージョン${old.Version}）`
-		: `- 追加：\`${id}\`${item.kind === "random" ? "（ランダムな値）" : ""}`;
+	return old ? `更新（前の値は、SSMの履歴のバージョン${old.Version}）` : "追加";
+}
+
+function applyDevelopment(path: string, item: Item) {
+	if (item.kind === "manual") return `手動で登録（${item.note}）`;
+	if (item.kind === "value") return put(path, item.value, "String");
+	const old = find(path);
+	if (old) return "登録済み";
+	const value = randomBytes(32).toString("base64url");
+	return `${put(path, value, "SecureString", old)}（ランダムな値）`;
+}
+
+function applyItem(app: string, item: Item) {
+	const id = `${item.service}/${item.name}`;
+	const results = [
+		`開発用は${applyDevelopment(`/${app}/development/${id}`, item)}`,
+	];
+	if (item.test !== undefined)
+		results.push(`テスト用は${put(`/${app}/test/${id}`, item.test, "String")}`);
+	return `- \`${id}\`：${results.join("、")}`;
 }
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));

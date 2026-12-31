@@ -4,7 +4,7 @@ x-ai: &ai
   user: ${AI_USER}
   volumes:
     - ${GITHUB_WORKSPACE}:/app
-  environment:
+  environment: &environment
     HOME: /tmp
     HTTPS_PROXY: http://ai-egress:3128
     pnpm_config_store_dir: /app/node_modules/.pnpm-store
@@ -15,6 +15,9 @@ services:
     build:
       context: .
       target: dev
+    environment:
+      <<: *environment
+      TEST_ENV: ${AI_TEST_ENV:-}
     depends_on:
       install:
         condition: service_completed_successfully

@@ -15,7 +15,7 @@ import { findErrors } from "../apply-env.mts";
 
 const before = { api: ["DATABASE_URL"], web: [] };
 const after = { api: ["DATABASE_URL", "TOKEN"], web: [] };
-const token = { service: "api", name: "TOKEN" };
+const token = { service: "api", name: "TOKEN", test: "dummy" };
 
 test.each([
 	["値", [{ ...token, kind: "value", value: "a" }]],
@@ -44,7 +44,12 @@ test.each([
 	[
 		"余分な項目",
 		[{ ...token, kind: "random", value: "a" }],
-		"api/TOKEN: 項目は service、name、kind だけにする",
+		"api/TOKEN: 項目は service、name、kind、test だけにする",
+	],
+	[
+		"テスト用の値がない",
+		[{ service: "api", name: "TOKEN", kind: "random" }],
+		"api/TOKEN: 足した変数には、テスト用の値の test が要る",
 	],
 	[
 		"改行のある値",
@@ -70,9 +75,7 @@ test.each([
 
 test("env.json の名前で、ほかの環境を指せない", () => {
 	const env = { "../production/api": ["TOKEN"] };
-	const list = [
-		{ service: "../production/api", name: "TOKEN", kind: "random" },
-	];
+	const list = [{ ...token, service: "../production/api", kind: "random" }];
 	expect(findErrors(list, before, env)).toEqual([
 		"../production/api/TOKEN: env.json の名前が正しくない",
 	]);
@@ -114,6 +117,7 @@ afterEach(() => rmSync(dir, { recursive: true }));
 function apply(list: unknown, store = {}) {
 	writeFileSync(join(dir, "list.json"), JSON.stringify(list));
 	const calls = join(dir, "calls");
+	rmSync(calls, { force: true });
 	const { status, stdout } = spawnSync(
 		process.execPath,
 		[
@@ -154,7 +158,7 @@ test("開発用の値として追加と更新をし、結果に値を書かな�
 	);
 	expect(status).toBe(0);
 	expect(stdout).toBe(
-		"- 追加：`api/TOKEN`（ランダムな値）\n- 更新：`api/DATABASE_URL`（前の値は、SSMの履歴のバージョン3）\n",
+		"- `api/TOKEN`：開発用は追加（ランダムな値）、テスト用は追加\n- `api/DATABASE_URL`：開発用は更新（前の値は、SSMの履歴のバージョン3）\n",
 	);
 	expect(written).toEqual([
 		{
@@ -162,6 +166,12 @@ test("開発用の値として追加と更新をし、結果に値を書かな�
 			type: "SecureString",
 			overwrite: false,
 			value: expect.stringMatching(/^[\w-]{43}$/),
+		},
+		{
+			name: "/my-app/test/api/TOKEN",
+			type: "String",
+			overwrite: false,
+			value: "dummy",
 		},
 		{
 			name: "/my-app/development/api/DATABASE_URL",
@@ -173,18 +183,35 @@ test("開発用の値として追加と更新をし、結果に値を書かな�
 	expect(stdout).not.toContain(written[0].value);
 });
 
-test("登録済みのランダムな値は変えず、手動のものは知らせるだけにする", () => {
-	const registered = { Type: "SecureString", Version: 1 };
+test("登録済みのランダムな値と、手動のものは、テスト用の値だけを変える", () => {
+	const testValue = { Type: "SecureString", Version: 2 };
+	const written = [
+		{
+			name: "/my-app/test/api/TOKEN",
+			type: "SecureString",
+			overwrite: true,
+			value: "dummy",
+		},
+	];
+	const updated = "テスト用は更新（前の値は、SSMの履歴のバージョン2）";
 	expect(
 		apply([{ ...token, kind: "random" }], {
-			"/my-app/development/api/TOKEN": registered,
+			"/my-app/development/api/TOKEN": { Type: "SecureString", Version: 1 },
+			"/my-app/test/api/TOKEN": testValue,
 		}),
-	).toEqual({ status: 0, stdout: "- 登録済み：`api/TOKEN`\n", written: [] });
+	).toEqual({
+		status: 0,
+		stdout: `- \`api/TOKEN\`：開発用は登録済み、${updated}\n`,
+		written,
+	});
 	expect(
-		apply([{ ...token, kind: "manual", note: "管理画面で発行" }]),
-	).toMatchObject({
-		stdout: "- 手動で登録：`api/TOKEN`（管理画面で発行）\n",
-		written: [],
+		apply([{ ...token, kind: "manual", note: "管理画面で発行" }], {
+			"/my-app/test/api/TOKEN": testValue,
+		}),
+	).toEqual({
+		status: 0,
+		stdout: `- \`api/TOKEN\`：開発用は手動で登録（管理画面で発行）、${updated}\n`,
+		written,
 	});
 });
 

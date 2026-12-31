@@ -68,6 +68,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
       pull-requests: read
     outputs:
       reason: ${{ steps.start.outputs.reason || steps.pack.outputs.reason }}
@@ -94,10 +95,30 @@ jobs:
           git clone -q --no-hardlinks --no-checkout . "$RUNNER_TEMP/clean"
           git -C "$RUNNER_TEMP/clean" checkout -q --detach "$GITHUB_SHA"
           bash "$RUNNER_TEMP/clean/.security/setup.sh"
+      - if: hashFiles('package.json') != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ runner.temp }}/clean/package.json
+          package-manager-cache: false
       - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      # テスト用の値だけを読める権限。次の手順にだけ渡し、Claudeとそのコマンドには渡さない
+      - id: aws
+        if: vars.AI_AWS_REGION != ''
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AI_AWS_TEST_ROLE }}
+          aws-region: ${{ vars.AI_AWS_REGION }}
+          mask-aws-account-id: true
+          output-credentials: true
+          output-env-credentials: false
       - id: start
         run: bash .github/scripts/ai-start.sh
         working-directory: ${{ runner.temp }}/clean
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          AWS_REGION: ${{ vars.AI_AWS_REGION }}
       - id: plan
         if: needs.prepare.outputs.mode == 'new'
         run: |

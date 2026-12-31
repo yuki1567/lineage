@@ -25,6 +25,10 @@ e2e-tests/render.spec.ts
 # 環境変数の一覧を調べて、AWSに反映する処理
 scripts/apply-env.mts
 
+# テスト用の値を、AIの動かない場所でAWSから取る処理
+scripts/ssm.mts
+scripts/test-env.mts
+
 # インストール時にスクリプトを動かしてよいパッケージなど、pnpmの設定
 pnpm-workspace.yaml
 .pnpmfile.cjs

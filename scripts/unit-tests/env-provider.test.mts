@@ -19,7 +19,7 @@ const store = JSON.parse(process.env.STORE);
 if (store.error) { console.error(store.error); process.exit(255); }
 const names = process.argv.slice(process.argv.indexOf("--names") + 1);
 console.log(JSON.stringify({
-  Parameters: names.filter((n) => n in store).map((Name) => ({ Name, Value: store[Name] })),
+  Parameters: names.filter((n) => n in store).map((Name) => ({ Name, Value: store[Name], Type: "String" })),
 }));
 `;
 
@@ -99,6 +99,19 @@ test.each([
 		{ type: "error", message: expect.stringMatching(reason) },
 	]);
 	expect(JSON.stringify(messages)).not.toContain("himitsu");
+});
+
+test("テスト用の値は、全サービスを1つにまとめて渡す。接続先は取らない", () => {
+	writeFileSync(
+		join(dir, "env.json"),
+		'{ "api": ["DATABASE_URL", "A"], "web": ["API_URL"] }',
+	);
+	expect(run("up", { "/app/test/api/A": "a" }, "test")).toEqual({
+		status: 0,
+		messages: [
+			{ type: "rawsetenv", message: 'TEST_ENV={"api":{"A":"a"},"web":{}}' },
+		],
+	});
 });
 
 test.each(["down", "metadata"])("%s では、AWSにつながない", (command) => {
