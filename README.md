@@ -59,7 +59,7 @@ docker compose exec web pnpm test
 - 動いている様子は `docker compose logs -f api web` で見る。
 - 通しのテストが失敗したときの記録は、`docker compose cp web:/tmp/test-results .` で取り出す。CIで失敗したときは、Actionsの実行結果の `playwright-report` を取り出し、展開したフォルダを `npx playwright show-report <フォルダ>` で開く（7日間残る）。
 - DBの中身は `docker compose exec db psql -U app` で見る。
-- 依存パッケージは `docker compose exec web pnpm --filter web add --save-exact <名前>` のように、版を固定して足す。足した後や、ほかの人の変更を取り込んだ後は、起動コマンドをもう一度実行すると、依存パッケージとDBが最新になる。
+- 依存パッケージは `docker compose exec web pnpm --filter web add <名前>` のように足す。足した後や、ほかの人の変更を取り込んだ後は、起動コマンドをもう一度実行すると、依存パッケージとDBが最新になる。
 - 開発用のデータは `docker compose exec api pnpm db:seed` で入れる。DBの接続先は `api` コンテナにだけある。
 - マイグレーションを作った後も、起動コマンドをもう一度実行するとDBに当たる。
 - 同時に2つ動かすときは、`WEB_PORT=5174` を付けて画面のポートを変える。
@@ -142,7 +142,7 @@ docker compose exec web pnpm test:e2e
 共通ハーネスの自動実装で、AIが動かすコマンドと、人が気を付けること。
 
 - 手元と同じイメージのコンテナ（`.github/ai-compose.yaml` の `box`）の中で、同じ `pnpm` のコマンドをそのまま動かす。依存パッケージは入れてあり、DBも起動している。`pnpm test` も `pnpm test:e2e` も、準備なしで動く。
-- パッケージは、一番上のフォルダで `pnpm --filter web add --save-exact <名前>` のように、版を固定して足す。
+- パッケージは、一番上のフォルダで `pnpm --filter web add <名前>` のように足す。
 - 環境変数を足すか、開発用の値を変えるときは、`.ai-env.json` に書き、`pnpm env:check` で確かめる（[書き方](docs/environment.md#自動実装で使う)）。
 - Redisなどを足すときは、人が先に `compose.yaml` と `.github/ai-compose.yaml` を変える。`.github/` はAIが変えられないため。
 - インストール時にスクリプトを動かすパッケージは、`pnpm-workspace.yaml` の `allowBuilds` に人が書いてから任せる。書かないとインストールが失敗する。
