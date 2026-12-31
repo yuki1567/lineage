@@ -5,9 +5,11 @@ WORKDIR /app
 COPY package.json .
 RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 
-# 手元の開発用
+# 手元の開発用。自動実装のAIのコマンドも動かす
 FROM pnpm AS dev
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+  && rm -rf /var/lib/apt/lists/*
 RUN npx -y "playwright@$(node -p 'require("./package.json").devDependencies["@playwright/test"]')" \
   install --with-deps --only-shell chromium \
   && rm -rf /var/lib/apt/lists/* /root/.npm

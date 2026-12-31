@@ -15,7 +15,8 @@
 			"!.claude",
 			"!.security",
 			"!.mcp.json",
-			"!.github/workflows/ai-*.yml"
+			"!.github/workflows/ai-*.yml",
+			"!.github/scripts/ai-*"
 		]
 	},
 	"css": {
