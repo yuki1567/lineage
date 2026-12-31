@@ -85,7 +85,25 @@ node scripts/setup-aws.mts <アプリ> --user <SSOの利用者名>
 
 ## 自動実装で使う
 
-自動実装のAIは、`development` の値を読み、足し、変えられる。削除と、本番の値の読み書きはできない。変えると、PRをマージする前に、次に手元で `docker compose up` したときから効く。
+自動実装のAIは、AWSの権限を持たない。足すか変える環境変数を `.ai-env.json` に書き、PRを作った後に、別のジョブが `scripts/apply-env.mts` で `development` に反映する。結果はPRにコメントされる。反映すると、PRをマージする前に、次に手元で `docker compose up` したときから効く。
+
+```json
+[
+  { "service": "api", "name": "SESSION_SECRET", "kind": "random" },
+  { "service": "api", "name": "MAIL_FROM", "kind": "value", "value": "noreply@example.com" },
+  { "service": "api", "name": "MAIL_API_KEY", "kind": "manual", "note": "メールサービスの管理画面で発行する" }
+]
+```
+
+| `kind` | 使う場面 | 反映の動き |
+|---|---|---|
+| `value` | 秘密ではない値 | 追加するか、今の値を置き換える。値はPRにも載る |
+| `random` | 自分で決めてよい秘密の値 | ランダムな値を作る。登録済みなら変えない |
+| `manual` | 外部のサービスが発行する秘密の値 | 登録しない。`note` に取り方を書き、人が[手元から登録する](#変数を足す) |
+
+- コードと `env.json` も、[変数を足す](#変数を足す)の1と2のとおりに変える。`env.json` に足したのに一覧に書き忘れると、反映のジョブが失敗する。
+- `worktree` には反映されない。ワークツリーで動かす前に、足した変数を[手元から登録する](#変数を足す)。
+- 前の値は、SSMの履歴に残る。AIは、値の削除と、`worktree` と本番の値の変更はできない。
 
 準備は、GitHubにリポジトリを作った後に行う。
 
@@ -101,8 +119,6 @@ node scripts/setup-aws.mts <アプリ> --user <SSOの利用者名>
    gh secret set AI_AWS_ROLE
    gh variable set AI_AWS_REGION
    ```
-
-AIが値を足したり変えたりしたときは、値を書かずに変数名だけをPRに書かせる。
 
 ## 本番
 

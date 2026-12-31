@@ -12,6 +12,7 @@
 | Dockerfile | 手元用（`dev`）と本番用（`spa`）のイメージ |
 | scripts、env.json | 環境変数をAWSから取って渡す仕組み |
 | .github/checks | CIだけで動かす検査 |
+| .github/ai-compose.yaml | 自動実装のAIがコマンドを動かすコンテナと、そのDB |
 | .github/ai-protected-paths | 共通ハーネスの自動実装に変えさせないファイルの一覧 |
 | .github/ai-allowed-domains | 自動実装に通信を許す接続先の一覧 |
 | .claude/hooks/project-lint.sh | 手元のClaude Codeが編集したファイルのLint。共通ハーネスが呼ぶ |
@@ -50,7 +51,7 @@ docker compose exec web pnpm test
 | `pnpm lint`、`pnpm lint:fix` | Lintと書式の検査、修正 |
 | `pnpm typecheck` | 型チェック |
 | `pnpm test` | 部品とAPIのテスト |
-| `pnpm test:e2e` | ブラウザの通しのテスト。下の専用のDBを使って動かす |
+| `pnpm test:e2e` | ブラウザの通しのテスト。専用のDBを使って動かす |
 | `pnpm build` | 画面のビルド |
 | `pnpm db:generate` | `packages/db/src/schema/` の変更から、`packages/db/migrations/` にマイグレーションを作る |
 | `pnpm docs:update` | APIとDBの資料を作り直す |
@@ -96,11 +97,10 @@ render(<対象の部品 />);
 
 テストは、開発用と同じPostgreSQLに一時的なデータベースを作って動く。開発用のデータには触れない。APIかDBを変えて資料を更新し忘れると、`pnpm test` が失敗する。
 
-通しのテストは、テスト用のサーバーを自動で起動して動く。開発用のデータに触れないように、専用のDBを最初に1回だけ作り、そこにつなぐ。
+通しのテストは、テスト用のサーバーを自動で起動して動く。開発用のデータに触れないように、専用のDB `e2e` にいつもつなぐ。DBは、なければ自動で作られる。
 
 ```sh
-docker compose exec db createdb -U app e2e
-docker compose exec -e DATABASE_URL=postgres://app@db:5432/e2e web pnpm test:e2e
+docker compose exec web pnpm test:e2e
 ```
 
 ## 機能を足す
@@ -141,8 +141,10 @@ docker compose exec -e DATABASE_URL=postgres://app@db:5432/e2e web pnpm test:e2e
 
 共通ハーネスの自動実装で、AIが動かすコマンドと、人が気を付けること。
 
-- 同じ `pnpm` のコマンドをコンテナを使わずに動かす。DBを使うコマンドは `scripts/with-db.sh pnpm test`、`scripts/with-db.sh pnpm test:e2e`、`scripts/with-db.sh psql` のように動かす。その間だけPostgreSQLが起動し、データは次のコマンドにも残る。
-- パッケージは、一番上のフォルダで `XDG_RUNTIME_DIR=$PWD/node_modules pnpm --filter web add <名前>` のように足す。消すときと `pnpm install` にも同じ変数を付ける。付けないと、サンドボックスの中ではpnpmのロックを作れず失敗する。
+- 手元と同じイメージのコンテナ（`.github/ai-compose.yaml` の `box`）の中で、同じ `pnpm` のコマンドをそのまま動かす。依存パッケージは入れてあり、DBも起動している。`pnpm test` も `pnpm test:e2e` も、準備なしで動く。
+- パッケージは、一番上のフォルダで `pnpm --filter web add <名前>` のように足す。
+- 環境変数を足すか、開発用の値を変えるときは、`.ai-env.json` に書き、`pnpm env:check` で確かめる（[書き方](docs/environment.md#自動実装で使う)）。
+- Redisなどを足すときは、人が先に `compose.yaml` と `.github/ai-compose.yaml` を変える。`.github/` はAIが変えられないため。
 - インストール時にスクリプトを動かすパッケージは、`pnpm-workspace.yaml` の `allowBuilds` に人が書いてから任せる。書かないとインストールが失敗する。
 - AIのPRでは、`package.json` のコマンドと依存パッケージの変更を必ず見る。`test` などの中身を変えると、テストを動かさずにCIに合格できる。
 - `.github/ai-protected-paths` に書かれたファイルの名前を変えたときは、一覧も直す。古い名前のままだと守られない。

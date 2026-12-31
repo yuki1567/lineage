@@ -22,6 +22,9 @@ playwright.config.ts
 e2e-tests/test.ts
 e2e-tests/render.spec.ts
 
+# 環境変数の一覧を調べて、AWSに反映する処理
+scripts/apply-env.mts
+
 # インストール時にスクリプトを動かしてよいパッケージなど、pnpmの設定
 pnpm-workspace.yaml
 .pnpmfile.cjs

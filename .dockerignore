@@ -12,5 +12,6 @@
 **/tsconfig.json
 apps/api/scripts
 packages/db/drizzle.config.ts
+packages/db/scripts
 packages/db/seed
 packages/db/src/testing.ts
