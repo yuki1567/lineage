@@ -1,6 +1,8 @@
 name: Apply env
-description: 自動実装のAIが書いた一覧を調べ、開発用の環境変数としてAWSに反映する
+description: 自動実装のAIが書いた一覧を調べ、開発用の環境変数として反映する
 inputs:
+  login:
+    description: 開発用とテスト用の値を変えられる、ログインに使う値
   file:
     description: AIが書いた一覧。なければ、書き忘れだけを調べる
     required: true
@@ -20,8 +22,14 @@ runs:
     - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version-file: package.json
+    - id: login
+      if: hashFiles('.github/actions/login/action.yml') != ''
+      uses: ./.github/actions/login
+      with:
+        login: ${{ inputs.login }}
     - id: apply
       run: |
+        [ -z "$LOGIN_FILE" ] || { . "$LOGIN_FILE"; rm "$LOGIN_FILE"; }
         status=0
         node scripts/apply-env.mts apply "$FILE" "$BASE" "$HEAD" > "$RUNNER_TEMP/summary.md" || status=$?
         cat "$RUNNER_TEMP/summary.md"
@@ -30,6 +38,7 @@ runs:
         exit "$status"
       shell: bash
       env:
+        LOGIN_FILE: ${{ steps.login.outputs.file }}
         FILE: ${{ inputs.file }}
         BASE: ${{ inputs.base }}
         HEAD: ${{ inputs.head }}

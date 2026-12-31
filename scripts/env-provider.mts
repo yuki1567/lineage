@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { fetchValues, readJson } from "./ssm.mts";
+import envNames from "../env.json" with { type: "json" };
+import { fetchValues } from "./env-source.mts";
 import { fetchTestEnv } from "./test-env.mts";
 
 const ENVIRONMENTS = ["development", "worktree"];
@@ -13,7 +14,7 @@ function sendServiceEnv(environment = "", service = "") {
 	if (!ENVIRONMENTS.includes(environment)) {
 		throw new Error(`環境は ${ENVIRONMENTS.join(" か ")} を指定してください`);
 	}
-	const names: string[] | undefined = readJson("../env.json")[service];
+	const names = (envNames as Record<string, string[]>)[service];
 	if (!names) throw new Error(`env.json に ${service} がありません`);
 	const values = fetchValues(environment, service, names);
 	for (const name of names) send("rawsetenv", `${name}=${values[name]}`);
@@ -35,7 +36,6 @@ try {
 	});
 	// Composeは down や metadata でも呼ぶ
 	if (positionals[1] === "up") {
-		process.env.AWS_PROFILE ??= `${readJson("../package.json").name}-dev`;
 		if (values.environment === "test") sendTestEnv();
 		else sendServiceEnv(values.environment, values.service);
 	}

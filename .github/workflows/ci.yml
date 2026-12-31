@@ -51,8 +51,7 @@ jobs:
       - uses: ./.github/actions/project-setup
       - uses: ./.github/actions/test-env
         with:
-          role: ${{ secrets.AI_AWS_TEST_ROLE }}
-          region: ${{ vars.AI_AWS_REGION }}
+          login: ${{ secrets.ENV_TEST_LOGIN }}
       - run: docker build --target spa -t app .
       - run: docker compose -p ci up -d --wait db
       - run: docker run --rm --network ci_default -e DATABASE_URL app node packages/db/src/migrate.ts

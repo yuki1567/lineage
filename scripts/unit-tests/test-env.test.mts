@@ -1,8 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
-	chmodSync,
 	cpSync,
-	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -18,14 +16,15 @@ beforeEach(() => {
 	cpSync(join(import.meta.dirname, ".."), join(dir, "scripts"), {
 		recursive: true,
 	});
-	writeFileSync(join(dir, "package.json"), '{ "name": "app" }');
 	writeFileSync(
 		join(dir, "env.json"),
 		'{ "api": ["DATABASE_URL", "TOKEN"], "web": ["API_URL"] }',
 	);
-	mkdirSync(join(dir, "bin"));
-	writeFileSync(join(dir, "bin/aws"), `#!/bin/sh\nprintf '%s' "$STORE"\n`);
-	chmodSync(join(dir, "bin/aws"), 0o755);
+	// 管理元の代わりに、どの変数にも同じ値を返す
+	writeFileSync(
+		join(dir, "scripts/env-source.mts"),
+		"export const fetchValues = (_e, _s, names) => Object.fromEntries(names.map((name) => [name, process.env.VALUE]));",
+	);
 });
 afterEach(() => rmSync(dir, { recursive: true }));
 
@@ -33,7 +32,7 @@ function node(args: string[], env: Record<string, string>) {
 	const { status, stdout, stderr } = spawnSync(process.execPath, args, {
 		cwd: dir,
 		encoding: "utf8",
-		env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, ...env },
+		env: { PATH: process.env.PATH, ...env },
 	});
 	return { status, stdout, stderr };
 }
@@ -66,26 +65,17 @@ test("テスト用の値がないまま動かさない", () => {
 	expect(stderr).toContain("テスト用の値がありません: api/TOKEN");
 });
 
-const files = (value: string, type: string) =>
-	node(["scripts/test-env.mts", dir], {
-		GITHUB_ACTIONS: "true",
-		STORE: JSON.stringify({
-			Parameters: [{ Name: "/app/test/api/TOKEN", Value: value, Type: type }],
-		}),
-	});
+const files = (value: string) =>
+	node(["scripts/test-env.mts", dir], { VALUE: value });
 
-test("CI用のファイルを作り、秘密の値はログで伏せる", () => {
-	expect(files("himitsu", "SecureString")).toEqual({
-		status: 0,
-		stdout: "",
-		stderr: "::add-mask::himitsu\n",
-	});
-	expect(readFileSync(join(dir, "api.env"), "utf8")).toBe("TOKEN=himitsu\n");
+test("CI用のファイルを作る。接続先は入れない", () => {
+	expect(files("a")).toEqual({ status: 0, stdout: "", stderr: "" });
+	expect(readFileSync(join(dir, "api.env"), "utf8")).toBe("TOKEN=a\n");
 	expect(readFileSync(join(dir, "web.env"), "utf8")).toBe("");
 });
 
 test("ファイルに書けない、改行のある値は止める", () => {
-	expect(files("1\n2", "String")).toMatchObject({
+	expect(files("1\n2")).toMatchObject({
 		status: 1,
 		stderr: "api/TOKEN: テスト用の値に改行は使えません\n",
 	});

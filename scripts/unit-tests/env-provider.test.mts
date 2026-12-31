@@ -1,37 +1,26 @@
 import { spawnSync } from "node:child_process";
-import {
-	chmodSync,
-	cpSync,
-	mkdirSync,
-	mkdtempSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 
 let dir: string;
 
-// 本物のAWS CLIの代わりに、決めた値を返す
-const FAKE_AWS = `#!/usr/bin/env node
+// 管理元の代わりに、決めた値を返す
+const FAKE_SOURCE = `
 const store = JSON.parse(process.env.STORE);
-if (store.error) { console.error(store.error); process.exit(255); }
-const names = process.argv.slice(process.argv.indexOf("--names") + 1);
-console.log(JSON.stringify({
-  Parameters: names.filter((n) => n in store).map((Name) => ({ Name, Value: store[Name], Type: "String" })),
-}));
+export function fetchValues(environment, service, names) {
+	if (store.error) throw new Error(store.error);
+	return Object.fromEntries(names.map((n) => [n, store[\`\${environment}/\${service}/\${n}\`]]));
+}
 `;
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "env-provider-"));
-	mkdirSync(join(dir, "bin"));
-	writeFileSync(join(dir, "bin/aws"), FAKE_AWS);
-	chmodSync(join(dir, "bin/aws"), 0o755);
 	cpSync(join(import.meta.dirname, ".."), join(dir, "scripts"), {
 		recursive: true,
 	});
-	writeFileSync(join(dir, "package.json"), '{ "name": "app" }');
+	writeFileSync(join(dir, "scripts/env-source.mts"), FAKE_SOURCE);
 	writeFileSync(join(dir, "env.json"), '{ "api": ["A", "B"], "web": ["C"] }');
 });
 afterEach(() => rmSync(dir, { recursive: true }));
@@ -46,10 +35,7 @@ function run(command: string, store: object, environment = "development") {
 		args,
 		{
 			encoding: "utf8",
-			env: {
-				PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-				STORE: JSON.stringify(store),
-			},
+			env: { PATH: process.env.PATH, STORE: JSON.stringify(store) },
 		},
 	);
 	const messages = stdout.split("\n").filter(Boolean);
@@ -59,9 +45,9 @@ function run(command: string, store: object, environment = "development") {
 test("選んだサービスの値だけを、改行や記号もそのままComposeに渡す", () => {
 	const value = '1行目\n"2行目" $(id) $HOME =';
 	const store = {
-		"/app/worktree/api/A": value,
-		"/app/worktree/api/B": "b",
-		"/app/worktree/web/C": "c",
+		"worktree/api/A": value,
+		"worktree/api/B": "b",
+		"worktree/web/C": "c",
 	};
 	expect(run("up", store, "worktree")).toEqual({
 		status: 0,
@@ -74,22 +60,10 @@ test("選んだサービスの値だけを、改行や記号もそのままCompo
 
 test.each([
 	[
-		"値がない",
-		{ "/app/development/api/A": "himitsu" },
+		"値を取れない",
+		{ error: "ログインの期限切れ" },
 		"development",
-		/\/app\/development\/api\/B$/,
-	],
-	[
-		"AWS CLIが失敗した",
-		{ error: "Token has expired" },
-		"development",
-		/Token has expired[\s\S]*aws sso login --profile app-dev /,
-	],
-	[
-		"権限がない",
-		{ error: "User: arn:aws:sts::123456789012:assumed-role/x is denied" },
-		"development",
-		/arn:aws:sts::<アカウントID>:assumed-role\/x is denied/,
+		/^ログインの期限切れ$/,
 	],
 	["本番を指定した", {}, "production", /development か worktree/],
 ])("%sときは、値を渡さず理由だけを返す", (_, store, environment, reason) => {
@@ -98,7 +72,6 @@ test.each([
 	expect(messages).toEqual([
 		{ type: "error", message: expect.stringMatching(reason) },
 	]);
-	expect(JSON.stringify(messages)).not.toContain("himitsu");
 });
 
 test("テスト用の値は、全サービスを1つにまとめて渡す。接続先は取らない", () => {
@@ -106,7 +79,7 @@ test("テスト用の値は、全サービスを1つにまとめて渡す。接�
 		join(dir, "env.json"),
 		'{ "api": ["DATABASE_URL", "A"], "web": ["API_URL"] }',
 	);
-	expect(run("up", { "/app/test/api/A": "a" }, "test")).toEqual({
+	expect(run("up", { "test/api/A": "a" }, "test")).toEqual({
 		status: 0,
 		messages: [
 			{ type: "rawsetenv", message: 'TEST_ENV={"api":{"A":"a"},"web":{}}' },
@@ -114,7 +87,7 @@ test("テスト用の値は、全サービスを1つにまとめて渡す。接�
 	});
 });
 
-test.each(["down", "metadata"])("%s では、AWSにつながない", (command) => {
+test.each(["down", "metadata"])("%s では、値を取らない", (command) => {
 	expect(run(command, { error: "呼ばれないはず" })).toEqual({
 		status: 0,
 		messages: [],

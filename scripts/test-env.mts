@@ -1,15 +1,16 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fetchValues, readJson } from "./ssm.mts";
+import envNames from "../env.json" with { type: "json" };
+import { fetchValues } from "./env-source.mts";
 
 type Values = Record<string, Record<string, string>>;
 
 /** 動かす場所によって違うので、テストとCIの設定で決める接続先 */
 const CONNECTIONS = ["api/DATABASE_URL", "web/API_URL"];
 
-/** AWSの `test` に置く変数 */
+/** 管理元の `test` に置く変数 */
 const testNames = () =>
-	Object.entries(readJson("../env.json") as Record<string, string[]>).map(
+	Object.entries(envNames as Record<string, string[]>).map(
 		([service, names]) =>
 			[
 				service,
@@ -25,7 +26,7 @@ export const fetchTestEnv = (): Values =>
 		]),
 	);
 
-/** コンテナに渡された値。自動実装のAIが足した変数は、AWSに入る前なので一覧から読む */
+/** コンテナに渡された値。自動実装のAIが足した変数は、登録される前なので一覧から読む */
 export function readTestEnv(): Values {
 	const env: Values = JSON.parse(process.env.TEST_ENV || "{}");
 	const file = new URL("../.ai-env.json", import.meta.url);

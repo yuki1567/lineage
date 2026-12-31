@@ -22,11 +22,11 @@ playwright.config.ts
 e2e-tests/test.ts
 e2e-tests/render.spec.ts
 
-# 環境変数の一覧を調べて、AWSに反映する処理
+# 環境変数の一覧を調べて反映する処理
 scripts/apply-env.mts
 
-# テスト用の値を、AIの動かない場所でAWSから取る処理
-scripts/ssm.mts
+# 環境変数の値を、AIの動かない場所で取る処理
+scripts/env-source.mts
 scripts/test-env.mts
 
 # インストール時にスクリプトを動かしてよいパッケージなど、pnpmの設定
