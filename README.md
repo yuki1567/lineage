@@ -57,7 +57,7 @@ docker compose exec web pnpm test
 | `pnpm docs:update` | APIとDBの資料を作り直す |
 
 - 動いている様子は `docker compose logs -f api web` で見る。
-- 通しのテストが失敗したときの記録は、`docker compose cp web:/tmp/test-results .` で取り出す。
+- 通しのテストが失敗したときの記録は、`docker compose cp web:/tmp/test-results .` で取り出す。CIで失敗したときは、Actionsの実行結果の `playwright-report` を取り出し、展開したフォルダを `npx playwright show-report <フォルダ>` で開く（7日間残る）。
 - DBの中身は `docker compose exec db psql -U app` で見る。
 - 依存パッケージは `docker compose exec web pnpm --filter web add <名前>` のように足す。足した後や、ほかの人の変更を取り込んだ後は、起動コマンドをもう一度実行すると、依存パッケージとDBが最新になる。
 - 開発用のデータは `docker compose exec api pnpm db:seed` で入れる。DBの接続先は `api` コンテナにだけある。

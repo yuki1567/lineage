@@ -78,7 +78,7 @@ test("DBの資料に、列、制約、INDEXが載る", async () => {
 	expect(text).toContain("| id | uuid |  |  | 主キー |");
 	expect(text).toContain("| name | text | 可 | 'a'::text |  |");
 	expect(text).toContain("- `docs_test_items_name`：`(name)`");
-	await expect(databaseDocs(db, {})).rejects.toThrow(
+	await expect(databaseDocs(db, tableNames)).rejects.toThrow(
 		/docs_test_items の日本語名/,
 	);
 });
