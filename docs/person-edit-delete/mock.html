@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人物の詳細、編集、削除（モック）</title>
+<style>
+:root {
+  --ink: #142b50;
+  --ink-hover: #25466f;
+  --text: #292929;
+  --sub: #626a76;
+  --line: #e5e7eb;
+  --field-line: #d1d6dd;
+  --tint: #eff2f6;
+  --danger: #b3372b;
+  --mincho: "Hiragino Mincho ProN", "Yu Mincho", serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 15px/1.6 "Hiragino Sans", "Yu Gothic", sans-serif; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+header { display: flex; align-items: center; gap: 60px; height: 78px; padding: 0 6%; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--line); }
+.brand, h1, h2, .name { font-family: var(--mincho); font-weight: 600; letter-spacing: .06em; }
+.brand, h1, h2 { color: var(--ink); }
+.brand { font-size: 23px; }
+.tab { border-bottom: 3px solid var(--ink); color: var(--ink); font-weight: 600; line-height: 71px; }
+
+main { width: min(1020px, 90%); margin: 44px auto 120px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; }
+h1, h2 { margin: 0; }
+h1 { font-size: 30px; }
+h1 small { margin-left: 6px; color: var(--sub); font: 14px "Hiragino Sans", "Yu Gothic", sans-serif; letter-spacing: 0; }
+
+.btn { height: 38px; padding: 0 18px; border: 1px solid var(--field-line); border-radius: 8px; background: #fff; white-space: nowrap; cursor: pointer; }
+.btn:hover { background: #f4f6fa; }
+.btn.main { border-color: var(--ink); background: var(--ink); color: #fff; }
+.btn.main:hover { background: var(--ink-hover); }
+
+table { width: 100%; border-collapse: collapse; }
+th { padding: 8px 16px; border-block: 1px solid var(--line); color: var(--sub); font-size: 13px; font-weight: 400; text-align: left; }
+td { height: 56px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.name { font-size: 17px; font-weight: 400; }
+.name { overflow-wrap: anywhere; }
+td:nth-child(4) { white-space: nowrap; }
+th:first-child { padding-left: 70px; }
+.name span { display: flex; align-items: center; gap: 16px; }
+.face { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--tint); color: var(--ink); }
+.to { color: var(--sub); font-style: normal; }
+.none { color: var(--sub); }
+.face svg { width: 22px; height: 22px; fill: currentColor; }
+.tag { white-space: nowrap; display: inline-block; padding: 1px 12px; border-radius: 999px; background: var(--on-bg); color: var(--on); font-size: 13px; }
+
+dialog h2 { margin-bottom: 26px; font-size: 25px; text-align: center; }
+.empty { padding: 88px 16px; border-block: 1px solid var(--line); text-align: center; }
+.empty h2 { font-size: 22px; }
+.empty p { margin: 10px 0 26px; color: var(--sub); font-size: 14px; }
+
+dialog { width: min(580px, 94%); max-height: 94dvh; padding: 0; border: 0; border-radius: 18px; color: inherit; }
+dialog::backdrop { background: #101d3059; }
+form { padding: 28px 34px 0; }
+.close { position: absolute; top: 18px; right: 20px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; background: none; font-size: 24px; line-height: 1; cursor: pointer; }
+.close:hover { background: #f4f6fa; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+fieldset { min-width: 0; margin: 20px 0 0; padding: 0; border: 0; }
+legend, .label { display: block; margin-bottom: 6px; padding: 0; font-weight: 600; }
+input:not([type=radio]) { width: 100%; height: 38px; padding: 0 14px; border: 1px solid var(--field-line); border-radius: 8px; background: #fff; }
+input[aria-invalid=true] { border-color: var(--danger); }
+input[name=fullName] { max-width: 248px; }
+.required { margin-left: 4px; color: #d3381c; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices label { display: flex; align-items: center; position: relative; height: 38px; padding: 0 18px; border: 1px solid var(--field-line); border-radius: 999px; font-size: 14px; cursor: pointer; }
+.male { --on: #1d4273; --on-bg: #cfe0f5; }
+.female { --on: #7d2a49; --on-bg: #f6d3df; }
+.living { --on: #1f5138; --on-bg: #d3eadd; }
+.deceased { --on: #4a4161; --on-bg: #e3deee; }
+.unknown { --on: #454c57; --on-bg: #dde1e6; }
+.choices label:hover { background: #f4f6fa; }
+.choices label:has(:checked) { border-color: var(--on); background: var(--on-bg); color: var(--on); }
+.choices label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.choices input { position: absolute; opacity: 0; }
+.date { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.date input:not([type=radio]) { flex: 1; min-width: 0; padding: 0 8px; text-align: right; }
+.date input:first-child { flex: 1.6; }
+.date input:disabled { background: #f0f1f4; cursor: not-allowed; }
+.note { margin: 7px 0 0; color: var(--sub); font-size: 13px; }
+.note:empty { display: none; }
+.note.error { color: var(--danger); }
+.actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 12px; margin-top: 28px; padding: 18px 0 24px; border-top: 1px solid var(--line); background: #fff; }
+.actions .btn { min-width: 130px; }
+
+.states { position: fixed; bottom: 14px; left: 50%; display: flex; gap: 14px; padding: 8px 16px; transform: translateX(-50%); border-radius: 8px; background: #292929; color: #fff; font-size: 12px; white-space: nowrap; }
+.states a { color: #cfe0ff; }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ops { width: 1%; }
+.ops span { display: flex; justify-content: flex-end; gap: 8px; }
+.op { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 14px; border: 1px solid var(--field-line); border-radius: 8px; background: #fff; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.op:hover { background: #f4f6fa; }
+.op.remove { color: var(--danger); }
+.op b { font-weight: 400; }
+.op svg { display: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+#confirm { width: min(440px, 94%); }
+#confirm > div { padding: 28px 34px 24px; }
+#confirm h2 { margin-bottom: 0; font-size: 20px; overflow-wrap: anywhere; }
+#confirm .actions { position: static; margin-top: 24px; padding: 0; border: 0; }
+#confirm .actions .btn { flex: 1; min-width: 0; }
+.btn.danger { border-color: var(--danger); background: var(--danger); color: #fff; }
+.btn.danger:hover { background: #962c22; }
+.failed { margin: 0 0 12px; color: var(--danger); font-size: 13px; }
+#confirm .failed { margin: 16px 0 0; text-align: center; }
+
+[hidden] { display: none !important; }
+
+/* 一覧は、900px以下で縦に並べる */
+@media (max-width: 900px) {
+  thead { display: none; }
+  table, tbody { display: block; }
+  tbody { border-top: 1px solid var(--line); }
+  tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  td { display: block; height: auto; padding: 0; border: 0; font-size: 13px; }
+  td:nth-child(2), td:nth-child(3) { display: none; }
+  .name { font-size: 17px; }
+  /* 日付は「〜」の前後の空白でだけ折り返す */
+  td:nth-child(4) { padding: 4px 0 0 54px; white-space: normal; word-break: keep-all; }
+  /* 行の右端にアイコンを並べる */
+  tr { position: relative; }
+  .ops { position: absolute; top: 50%; right: 0; width: auto; transform: translateY(-50%); }
+  tr { padding-right: 92px; }
+  .ops span { gap: 0; }
+  .op { width: 44px; height: 44px; padding: 0; border-color: transparent; }
+  .op svg { display: block; }
+  .op b { display: none; }
+}
+
+@media (max-width: 700px) {
+  header { gap: 30px; }
+  main { margin-top: 28px; }
+  h1 { font-size: 24px; }
+  .btn { padding: 0 14px; }
+  form { padding: 24px 18px 0; }
+  .pair.dates { display: block; }
+  .actions .btn { flex: 1; min-width: 0; }
+}
+</style>
+</head>
+<body>
+<!-- 詳細とゴミ箱のアイコンは Lucide（https://lucide.dev、ISC License）のもの -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="id-card" viewBox="0 0 24 24"><path d="M13 19a4 4 0 0 0-8 0" /><path d="M16 10h2" /><path d="M16 14h2" /><circle cx="9" cy="12" r="3" /><rect x="2" y="5" width="20" height="14" rx="2" /></symbol><symbol id="trash" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6z"/></symbol></svg>
+<header><div class="brand">家系図</div><span class="tab">家族</span></header>
+<main>
+  <div class="bar">
+    <h1>家族 <small id="count">4人</small></h1>
+    <button class="btn main" type="button" data-open id="add">＋ 人物追加</button>
+  </div>
+  <table id="list">
+    <thead><tr><th>氏名</th><th>性別</th><th>存命状況</th><th>生没年月日</th><th><span class="sr">操作</span></th></tr></thead>
+    <tbody>
+      <tr data-name="見本 太郎" data-sex="male" data-life="deceased" data-birth="1901,," data-died="1978,4,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 太郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag deceased">故人</span></td><td><span>1901年 <i class="to">〜</i> 1978年4月</span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="見本 太郎さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="見本 太郎さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+      <tr data-name="見本 花子" data-sex="female" data-life="deceased" data-birth="1908,11,3" data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 花子</span></td><td><span class="tag female">女性</span></td><td><span class="tag deceased">故人</span></td><td><span>1908年11月3日 <i class="to">〜</i> <span class="none">不明</span></span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="見本 花子さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="見本 花子さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+      <tr data-name="架空 一郎" data-sex="male" data-life="living" data-birth="1955,7,21" data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>架空 一郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag living">存命</span></td><td><span>1955年7月21日 <i class="to">〜</i> </span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="架空 一郎さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="架空 一郎さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+      <tr data-name="ミホン" data-sex="unknown" data-life="unknown" data-birth=",," data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>ミホン</span></td><td><span class="tag unknown">不明</span></td><td><span class="tag unknown">不明</span></td><td><span class="none">—</span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="ミホンさんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="ミホンさんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+    </tbody>
+  </table>
+  <div class="empty" id="empty" hidden>
+    <h2>まだ誰もいません</h2>
+    <p>最初の1人を追加しましょう。</p>
+    <button class="btn main" type="button" data-open>＋ 人物追加</button>
+  </div>
+</main>
+
+<dialog id="dialog" aria-labelledby="title">
+  <form novalidate>
+    <h2 id="title" tabindex="-1" style="outline:none">人物詳細</h2>
+    <button class="close" type="button" data-close aria-label="閉じる">×</button>
+    <label><span class="label">氏名<span class="required" aria-hidden="true">*</span></span><input name="fullName" required autocomplete="off" aria-describedby="name-note"></label>
+    <p class="note" id="name-note"></p>
+    <fieldset>
+      <legend>性別<span class="required" aria-hidden="true">*</span></legend>
+      <div class="choices"><label class="male"><input type="radio" name="sex" required value="male" checked>男性</label><label class="female"><input type="radio" name="sex" required value="female">女性</label><label class="unknown"><input type="radio" name="sex" required value="unknown">不明</label></div>
+    </fieldset>
+    <fieldset>
+      <legend>存命状況<span class="required" aria-hidden="true">*</span></legend>
+      <div class="choices"><label class="living"><input type="radio" name="life" required value="living" checked>存命</label><label class="deceased"><input type="radio" name="life" required value="deceased">故人</label><label class="unknown"><input type="radio" name="life" required value="unknown">不明</label></div>
+    </fieldset>
+    <div class="pair dates">
+      <fieldset>
+        <legend>生年月日</legend>
+        <div class="date"><input inputmode="numeric" aria-label="生年月日の年">年<input inputmode="numeric" aria-label="生年月日の月">月<input inputmode="numeric" aria-label="生年月日の日">日</div>
+      </fieldset>
+      <fieldset id="death">
+        <legend>没年月日</legend>
+        <div class="date"><input inputmode="numeric" aria-label="没年月日の年">年<input inputmode="numeric" aria-label="没年月日の月">月<input inputmode="numeric" aria-label="没年月日の日">日</div>
+      </fieldset>
+    </div>
+    <div class="actions" style="flex-wrap:wrap">
+      <p class="failed" id="edit-failed" role="alert" style="width:100%" hidden>保存できませんでした。もう一度お試しください</p>
+      <button class="btn" type="button" data-close id="cancel">閉じる</button>
+      <button class="btn main" type="submit" id="submit">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <div>
+    <h2 id="confirm-title"></h2>
+    <p class="failed" id="remove-failed" role="alert" hidden>削除できませんでした。もう一度お試しください</p>
+    <div class="actions">
+      <button class="btn" type="button" data-close>やめる</button>
+      <button class="btn danger" type="button" id="remove">削除</button>
+    </div>
+  </div>
+</dialog>
+
+<nav class="states" aria-label="モックの表示の切り替え"><span>モックの表示：</span><a href="#">一覧</a><a href="#edit-error">保存の失敗</a><a href="#remove-error">削除の失敗</a></nav>
+
+<script>
+const $ = (selector) => document.querySelector(selector);
+const dialog = $("#dialog");
+const confirmDialog = $("#confirm");
+const form = $("form");
+let row;
+
+function updateDeath() {
+  $("#death").disabled = form.life.value !== "deceased";
+}
+function showError(on) {
+  $("#name-note").classList.toggle("error", on);
+  $("#name-note").textContent = on ? "入力してください" : "";
+  form.fullName.setAttribute("aria-invalid", on);
+}
+function openForm(target) {
+  row = target;
+  form.reset();
+  showError(false);
+  $("#edit-failed").hidden = true;
+  $("#title").textContent = row ? "人物詳細" : "人物追加";
+  $("#cancel").textContent = row ? "閉じる" : "やめる";
+  $("#submit").textContent = row ? "保存" : "登録";
+  if (row) {
+    form.fullName.value = row.dataset.name;
+    form.sex.value = row.dataset.sex;
+    form.life.value = row.dataset.life;
+    const dates = [...row.dataset.birth.split(","), ...row.dataset.died.split(",")];
+    document.querySelectorAll(".date input").forEach((input, i) => { input.value = dates[i]; });
+  }
+  updateDeath();
+  dialog.showModal();
+  // 詳細では、スマホのキーボードが出ないように、入力欄を選ばない
+  (row ? $("#title") : form.fullName).focus();
+}
+function openConfirm(target) {
+  row = target;
+  $("#remove-failed").hidden = true;
+  $("#confirm-title").textContent = `${row.dataset.name}さんを削除しますか？`;
+  confirmDialog.showModal();
+}
+function updateList() {
+  const count = document.querySelectorAll("tbody tr").length;
+  $("#count").textContent = `${count}人`;
+  $("#list").hidden = $("#add").hidden = $("#count").hidden = count === 0;
+  $("#empty").hidden = count > 0;
+}
+for (const button of document.querySelectorAll("[data-open]")) button.onclick = () => openForm();
+for (const button of document.querySelectorAll("[data-edit]")) button.onclick = () => openForm(button.closest("tr"));
+for (const button of document.querySelectorAll("[data-remove]")) button.onclick = () => openConfirm(button.closest("tr"));
+for (const button of document.querySelectorAll("[data-close]")) button.onclick = () => button.closest("dialog").close();
+$("#remove").onclick = () => { row.remove(); confirmDialog.close(); updateList(); };
+form.onchange = updateDeath;
+// モックでは、保存しても一覧の内容は変えない
+form.onsubmit = (event) => {
+  event.preventDefault();
+  if (form.fullName.value.trim()) return dialog.close();
+  showError(true);
+  form.fullName.focus();
+};
+function show() {
+  dialog.close();
+  confirmDialog.close();
+  const first = $("tbody tr");
+  if (!first) return;
+  if (location.hash === "#edit-error") { openForm(first); $("#edit-failed").hidden = false; }
+  if (location.hash === "#remove-error") { openConfirm(first); $("#remove-failed").hidden = false; }
+}
+// 同じ表示をもう一度押しても開けるように、閉じたら # を消す
+for (const element of [dialog, confirmDialog]) element.onclose = () => { if (location.hash) history.replaceState(null, "", location.pathname); };
+addEventListener("hashchange", show);
+
+show();
+</script>
+</body>
+</html>
