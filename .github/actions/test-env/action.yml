@@ -1,0 +1,22 @@
+name: Test env
+description: テスト用の環境変数を取り、docker run --env-file に渡すファイルを作る
+inputs:
+  login:
+    description: テスト用の値だけを読める、ログインに使う値
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: package.json
+    - id: login
+      if: hashFiles('.github/actions/login/action.yml') != ''
+      uses: ./.github/actions/login
+      with:
+        login: ${{ inputs.login }}
+    - run: |
+        [ -z "$LOGIN_FILE" ] || { . "$LOGIN_FILE"; rm "$LOGIN_FILE"; }
+        node scripts/test-env.mts "$RUNNER_TEMP"
+      shell: bash
+      env:
+        LOGIN_FILE: ${{ steps.login.outputs.file }}

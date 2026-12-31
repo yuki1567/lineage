@@ -68,6 +68,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      id-token: write
       pull-requests: read
     outputs:
       reason: ${{ steps.start.outputs.reason || steps.pack.outputs.reason }}
@@ -90,14 +91,30 @@ jobs:
           printf '/.ai-captures/\n/.ai-input/\n/.ai-env.json\n' >> .git/info/exclude
       # Claudeが書き換えられるファイルをホストで動かさないよう、Claudeから書けない場所の複製を使う
       - name: Prepare clean copy
+        id: clean
         run: |
           git clone -q --no-hardlinks --no-checkout . "$RUNNER_TEMP/clean"
           git -C "$RUNNER_TEMP/clean" checkout -q --detach "$GITHUB_SHA"
           bash "$RUNNER_TEMP/clean/.security/setup.sh"
+          [ ! -f "$RUNNER_TEMP/clean/.github/actions/login/action.yml" ] || echo login=true >> "$GITHUB_OUTPUT"
+      - if: hashFiles('package.json') != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ${{ runner.temp }}/clean/package.json
+          package-manager-cache: false
       - run: npm install -g @anthropic-ai/claude-code@2.1.352
+      # テスト用の値だけを読める権限。次の手順にだけ渡し、Claudeとそのコマンドには渡さない。
+      # 作業ブランチのファイルではなく、mainの複製にあるものを使う（$RUNNER_TEMP/clean と同じ場所）
+      - id: login
+        if: steps.clean.outputs.login
+        uses: ./../../_temp/clean/.github/actions/login
+        with:
+          login: ${{ secrets.ENV_TEST_LOGIN }}
       - id: start
         run: bash .github/scripts/ai-start.sh
         working-directory: ${{ runner.temp }}/clean
+        env:
+          LOGIN_FILE: ${{ steps.login.outputs.file }}
       - id: plan
         if: needs.prepare.outputs.mode == 'new'
         run: |
@@ -344,10 +361,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ steps.pr.outputs.url || needs.prepare.outputs.pr }}
 
-  # AWSの権限を、Claudeの動くジョブに渡さない
+  # 環境変数を変える権限を、Claudeの動くジョブに渡さない
   apply-env:
     needs: [prepare, implement, publish]
-    if: vars.AI_AWS_REGION != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -363,18 +379,15 @@ jobs:
         with:
           name: ai-change
           path: ${{ runner.temp }}/ai-change
-      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
-        with:
-          role-to-assume: ${{ secrets.AI_AWS_ROLE }}
-          aws-region: ${{ vars.AI_AWS_REGION }}
-          mask-aws-account-id: true
       - id: apply
+        if: hashFiles('.github/actions/ai-apply-env/action.yml') != ''
         uses: ./.github/actions/ai-apply-env
         with:
+          login: ${{ secrets.ENV_APPLY_LOGIN }}
           file: ${{ runner.temp }}/ai-change/env.json
           base: ${{ needs.prepare.outputs.base }}
           head: ${{ needs.publish.outputs.head }}
-      - if: ${{ !cancelled() && (steps.apply.outcome != 'success' || steps.apply.outputs.summary != '') }}
+      - if: ${{ !cancelled() && (failure() || steps.apply.outputs.summary != '') }}
         run: |
           [ "$OUTCOME" = success ] || SUMMARY="反映に失敗しました。実行ログで理由を確かめ、足りない変数は手元で登録してください。
 

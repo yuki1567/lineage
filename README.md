@@ -10,7 +10,7 @@
 | e2e-tests | ブラウザで動かす通しのテスト（Playwright） |
 | docs/api、docs/database | APIとDBの資料。対象ごと、テーブルごとに1ファイルで、コードから自動で作られる |
 | Dockerfile | 手元用（`dev`）と本番用（`spa`）のイメージ |
-| scripts、env.json | 環境変数をAWSから取って渡す仕組み |
+| scripts、env.json | 環境変数をAWSから取って渡す仕組み（[AWSでの環境変数](docs/aws.md)） |
 | .github/checks | CIだけで動かす検査 |
 | .github/ai-compose.yaml | 自動実装のAIがコマンドを動かすコンテナと、そのDB |
 | .github/ai-protected-paths | 共通ハーネスの自動実装に変えさせないファイルの一覧 |
@@ -21,14 +21,14 @@
 
 開発者ごとに、パソコンで1回だけ行う。Git、Docker、Node.js 26、AWS CLIが必要。
 
-1. 管理者に、GitHubのリポジトリの権限と、[AWSの許可セットの割り当て](docs/environment.md#開発者に割り当てる)を頼む。
+1. 管理者に、GitHubのリポジトリの権限と、AWSの許可セットの割り当てを頼む。
 2. cloneしたフォルダで、push時の機密情報の検査を有効にする。しないと、検査されずにpushされる。
 
    ```sh
    bash .security/setup.sh
    ```
 
-3. [AWSのプロファイルを作る](docs/environment.md#手元で使う)。
+3. [AWSのプロファイルを作る](docs/aws.md#手元の準備)。
 
 ## 開発
 

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	cpSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -15,7 +16,7 @@ import { findErrors } from "../apply-env.mts";
 
 const before = { api: ["DATABASE_URL"], web: [] };
 const after = { api: ["DATABASE_URL", "TOKEN"], web: [] };
-const token = { service: "api", name: "TOKEN" };
+const token = { service: "api", name: "TOKEN", test: "dummy" };
 
 test.each([
 	["値", [{ ...token, kind: "value", value: "a" }]],
@@ -44,7 +45,12 @@ test.each([
 	[
 		"余分な項目",
 		[{ ...token, kind: "random", value: "a" }],
-		"api/TOKEN: 項目は service、name、kind だけにする",
+		"api/TOKEN: 項目は service、name、kind、test だけにする",
+	],
+	[
+		"テスト用の値がない",
+		[{ service: "api", name: "TOKEN", kind: "random" }],
+		"api/TOKEN: 足した変数には、テスト用の値の test が要る",
 	],
 	[
 		"改行のある値",
@@ -70,66 +76,52 @@ test.each([
 
 test("env.json の名前で、ほかの環境を指せない", () => {
 	const env = { "../production/api": ["TOKEN"] };
-	const list = [
-		{ service: "../production/api", name: "TOKEN", kind: "random" },
-	];
+	const list = [{ ...token, service: "../production/api", kind: "random" }];
 	expect(findErrors(list, before, env)).toEqual([
 		"../production/api/TOKEN: env.json の名前が正しくない",
 	]);
 });
 
-// 登録済みの値を STORE から返し、書き込みを calls に残す
-const FAKE_AWS = `#!/usr/bin/env node
-import { appendFileSync, readFileSync } from "node:fs";
-const args = process.argv.slice(3);
-const at = (key) => args[args.indexOf(key) + 1];
-if (args[0] === "get-parameters") {
-  const old = JSON.parse(process.env.STORE)[at("--names")];
-  console.log(JSON.stringify({ Parameters: old ? [old] : [] }));
-} else {
-  const call = { name: at("--name"), type: at("--type"), overwrite: args.includes("--overwrite"), value: readFileSync(0, "utf8") };
-  appendFileSync(process.env.CALLS, JSON.stringify(call) + "\\n");
-  console.log("{}");
+// 管理元の代わりに、渡された内容を calls に残す
+const FAKE_SOURCE = `
+import { appendFileSync } from "node:fs";
+export function putValue(environment, id, value, options) {
+	appendFileSync("calls", JSON.stringify({ environment, id, value, ...options }) + "\\n");
+	return "追加";
 }
 `;
 
 let dir: string;
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "apply-env-"));
+	cpSync(
+		join(import.meta.dirname, "../apply-env.mts"),
+		join(dir, "apply-env.mts"),
+	);
+	writeFileSync(join(dir, "env-source.mts"), FAKE_SOURCE);
 	mkdirSync(join(dir, "bin"));
-	writeFileSync(join(dir, "bin/package.json"), '{ "type": "module" }');
-	writeFileSync(join(dir, "bin/aws"), FAKE_AWS);
 	// gitのないコンテナでも動かす。コミットの代わりにフォルダを読む
 	writeFileSync(join(dir, "bin/git"), '#!/bin/sh\ncat "$(echo "$2" | tr : /)"');
-	for (const command of ["aws", "git"])
-		chmodSync(join(dir, "bin", command), 0o755);
+	chmodSync(join(dir, "bin/git"), 0o755);
 	for (const [name, env] of Object.entries({ before, after })) {
 		mkdirSync(join(dir, name));
 		writeFileSync(join(dir, name, "env.json"), JSON.stringify(env));
 	}
-	writeFileSync(join(dir, "package.json"), '{ "name": "my-app" }');
 });
 afterEach(() => rmSync(dir, { recursive: true }));
 
-function apply(list: unknown, store = {}) {
+function apply(list: unknown) {
 	writeFileSync(join(dir, "list.json"), JSON.stringify(list));
-	const calls = join(dir, "calls");
 	const { status, stdout } = spawnSync(
 		process.execPath,
-		[
-			join(import.meta.dirname, "../apply-env.mts"),
-			...["apply", "list.json", "before", "after"],
-		],
+		["apply-env.mts", "apply", "list.json", "before", "after"],
 		{
 			cwd: dir,
 			encoding: "utf8",
-			env: {
-				PATH: `${join(dir, "bin")}:${process.env.PATH}`,
-				STORE: JSON.stringify(store),
-				CALLS: calls,
-			},
+			env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` },
 		},
 	);
+	const calls = join(dir, "calls");
 	const written = existsSync(calls)
 		? readFileSync(calls, "utf8")
 				.trimEnd()
@@ -139,53 +131,44 @@ function apply(list: unknown, store = {}) {
 	return { status, stdout, written };
 }
 
-test("開発用の値として追加と更新をし、結果に値を書かない", () => {
-	const { status, stdout, written } = apply(
-		[
-			{ ...token, kind: "random" },
-			{ service: "api", name: "DATABASE_URL", kind: "value", value: "new-url" },
-		],
-		{
-			"/my-app/development/api/DATABASE_URL": {
-				Type: "SecureString",
-				Version: 3,
-			},
-		},
-	);
+test("種類ごとに開発用とテスト用の値を反映し、結果に値を書かない", () => {
+	const { status, stdout, written } = apply([
+		{ ...token, kind: "random" },
+		{ service: "api", name: "DATABASE_URL", kind: "value", value: "new-url" },
+	]);
 	expect(status).toBe(0);
 	expect(stdout).toBe(
-		"- 追加：`api/TOKEN`（ランダムな値）\n- 更新：`api/DATABASE_URL`（前の値は、SSMの履歴のバージョン3）\n",
+		"- `api/TOKEN`：開発用は追加、テスト用は追加\n- `api/DATABASE_URL`：開発用は追加\n",
 	);
 	expect(written).toEqual([
 		{
-			name: "/my-app/development/api/TOKEN",
-			type: "SecureString",
-			overwrite: false,
+			environment: "development",
+			id: "api/TOKEN",
 			value: expect.stringMatching(/^[\w-]{43}$/),
+			secret: true,
+			keepExisting: true,
 		},
+		{ environment: "test", id: "api/TOKEN", value: "dummy", secret: false },
 		{
-			name: "/my-app/development/api/DATABASE_URL",
-			type: "SecureString",
-			overwrite: true,
+			environment: "development",
+			id: "api/DATABASE_URL",
 			value: "new-url",
+			secret: false,
 		},
 	]);
-	expect(stdout).not.toContain(written[0].value);
 });
 
-test("登録済みのランダムな値は変えず、手動のものは知らせるだけにする", () => {
-	const registered = { Type: "SecureString", Version: 1 };
-	expect(
-		apply([{ ...token, kind: "random" }], {
-			"/my-app/development/api/TOKEN": registered,
-		}),
-	).toEqual({ status: 0, stdout: "- 登録済み：`api/TOKEN`\n", written: [] });
-	expect(
-		apply([{ ...token, kind: "manual", note: "管理画面で発行" }]),
-	).toMatchObject({
-		stdout: "- 手動で登録：`api/TOKEN`（管理画面で発行）\n",
-		written: [],
-	});
+test("手動のものは、テスト用の値だけを反映する", () => {
+	expect(apply([{ ...token, kind: "manual", note: "管理画面で発行" }])).toEqual(
+		{
+			status: 0,
+			stdout:
+				"- `api/TOKEN`：開発用は手動で登録（管理画面で発行）、テスト用は追加\n",
+			written: [
+				{ environment: "test", id: "api/TOKEN", value: "dummy", secret: false },
+			],
+		},
+	);
 });
 
 test("1つでも誤りがあれば、何も反映しない", () => {

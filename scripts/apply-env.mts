@@ -2,13 +2,14 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { putValue } from "./env-source.mts";
 
-const USAGE = `自動実装のAIが足したか変えた環境変数を、開発用の値としてAWSに反映する。使い方:
+const USAGE = `自動実装のAIが足したか変えた環境変数を、開発用とテスト用の値として反映する。使い方:
   node scripts/apply-env.mts check   .ai-env.json の誤りと書き忘れを調べる
-  node scripts/apply-env.mts apply <一覧> <変更前のコミット> <変更後のコミット>   調べてからAWSに反映する`;
+  node scripts/apply-env.mts apply <一覧> <変更前のコミット> <変更後のコミット>   調べてから反映する`;
 
 type Env = Record<string, string[]>;
-export type Item = { service: string; name: string } & (
+export type Item = { service: string; name: string; test?: string } & (
 	| { kind: "value"; value: string }
 	| { kind: "random" }
 	| { kind: "manual"; note: string }
@@ -26,10 +27,11 @@ function itemError(item: Record<string, unknown>) {
 	if (!Object.hasOwn(KEYS, kind))
 		return "kind は value、random、manual のどれかにする";
 	const extra: string[] = KEYS[kind as keyof typeof KEYS];
-	const keys = ["service", "name", "kind", ...extra];
+	const texts = "test" in item ? [...extra, "test"] : extra;
+	const keys = ["service", "name", "kind", ...texts];
 	if (Object.keys(item).sort().join() !== [...keys].sort().join())
 		return `項目は ${keys.join("、")} だけにする`;
-	const wrong = extra.find((key) => {
+	const wrong = texts.find((key) => {
 		const text = item[key];
 		return typeof text !== "string" || !/^\P{Cc}{1,2000}$/u.test(text);
 	});
@@ -43,7 +45,6 @@ export function findErrors(list: unknown, before: Env, after: Env) {
 	const listed = list.map((item) => `${item?.service}/${item?.name}`);
 	return [
 		...[...known]
-			// AWSでの名前に、そのまま入れる
 			.filter((id) => !/^[a-z][a-z0-9-]*\/[A-Z][A-Z0-9_]*$/.test(id))
 			.map((id) => `${id}: env.json の名前が正しくない`),
 		...list.flatMap((item, index) => {
@@ -58,43 +59,34 @@ export function findErrors(list: unknown, before: Env, after: Env) {
 		...ids(after)
 			.filter((id) => !ids(before).includes(id) && !listed.includes(id))
 			.map((id) => `${id}: env.json に足したのに、一覧にない`),
+		...list.flatMap((item, index) => {
+			const id = listed[index] as string;
+			return known.has(id) && !ids(before).includes(id) && !("test" in item)
+				? [`${id}: 足した変数には、テスト用の値の test が要る`]
+				: [];
+		}),
 	];
 }
 
-function ssm(args: string[], input?: string) {
-	return JSON.parse(
-		execFileSync("aws", ["ssm", ...args, "--output", "json"], {
-			encoding: "utf8",
-			input,
-			stdio: ["pipe", "pipe", "inherit"],
-		}),
-	);
+function applyDevelopment(id: string, item: Item) {
+	if (item.kind === "manual") return `手動で登録（${item.note}）`;
+	if (item.kind === "value")
+		return putValue("development", id, item.value, { secret: false });
+	const value = randomBytes(32).toString("base64url");
+	return putValue("development", id, value, {
+		secret: true,
+		keepExisting: true,
+	});
 }
 
-/** 追加か更新をして、PRに載せる1行を返す */
-function applyItem(app: string, item: Item) {
+function applyItem(item: Item) {
 	const id = `${item.service}/${item.name}`;
-	if (item.kind === "manual") return `- 手動で登録：\`${id}\`（${item.note}）`;
-
-	const path = `/${app}/development/${id}`;
-	// 復号しないので、登録済みの秘密の値は読まない
-	const [old] = ssm(["get-parameters", "--names", path]).Parameters;
-	if (item.kind === "random" && old) return `- 登録済み：\`${id}\``;
-
-	const type =
-		old?.Type ?? (item.kind === "random" ? "SecureString" : "String");
-	const value =
-		item.kind === "random" ? randomBytes(32).toString("base64url") : item.value;
-	ssm(
-		[
-			...["put-parameter", "--name", path, "--type", type],
-			...["--value", "file:///dev/stdin", ...(old ? ["--overwrite"] : [])],
-		],
-		value,
-	);
-	return old
-		? `- 更新：\`${id}\`（前の値は、SSMの履歴のバージョン${old.Version}）`
-		: `- 追加：\`${id}\`${item.kind === "random" ? "（ランダムな値）" : ""}`;
+	const results = [`開発用は${applyDevelopment(id, item)}`];
+	if (item.test !== undefined)
+		results.push(
+			`テスト用は${putValue("test", id, item.test, { secret: false })}`,
+		);
+	return `- \`${id}\`：${results.join("、")}`;
 }
 
 const readJson = (path: string) => JSON.parse(readFileSync(path, "utf8"));
@@ -130,8 +122,7 @@ function main() {
 		console.log(`誤りはありません（${list.length}件）`);
 		return;
 	}
-	const app = readJson("package.json").name;
-	for (const item of list) console.log(applyItem(app, item));
+	for (const item of list) console.log(applyItem(item));
 }
 
 if (import.meta.main) {
