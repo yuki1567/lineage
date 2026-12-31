@@ -42,13 +42,15 @@ table { width: 100%; border-collapse: collapse; }
 th { padding: 8px 16px; border-block: 1px solid var(--line); color: var(--sub); font-size: 13px; font-weight: 400; text-align: left; }
 td { height: 56px; padding: 8px 16px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 .name { font-size: 17px; font-weight: 400; }
+.name { overflow-wrap: anywhere; }
+td:nth-child(4) { white-space: nowrap; }
 th:first-child { padding-left: 70px; }
 .name span { display: flex; align-items: center; gap: 16px; }
 .face { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--tint); color: var(--ink); }
-.to { margin: 0 10px; color: var(--sub); font-style: normal; }
+.to { color: var(--sub); font-style: normal; }
 .none { color: var(--sub); }
 .face svg { width: 22px; height: 22px; fill: currentColor; }
-.tag { display: inline-block; padding: 1px 12px; border-radius: 999px; background: var(--on-bg); color: var(--on); font-size: 13px; }
+.tag { white-space: nowrap; display: inline-block; padding: 1px 12px; border-radius: 999px; background: var(--on-bg); color: var(--on); font-size: 13px; }
 
 dialog h2 { margin-bottom: 26px; font-size: 25px; text-align: center; }
 .empty { padding: 88px 16px; border-block: 1px solid var(--line); text-align: center; }
@@ -112,11 +114,8 @@ input[name=fullName] { max-width: 248px; }
 
 [hidden] { display: none !important; }
 
-@media (max-width: 700px) {
-  header { gap: 30px; }
-  main { margin-top: 28px; }
-  h1 { font-size: 24px; }
-  .btn { padding: 0 14px; }
+/* 一覧は、900px以下で縦に並べる */
+@media (max-width: 900px) {
   thead { display: none; }
   table, tbody { display: block; }
   tbody { border-top: 1px solid var(--line); }
@@ -124,7 +123,8 @@ input[name=fullName] { max-width: 248px; }
   td { display: block; height: auto; padding: 0; border: 0; font-size: 13px; }
   td:nth-child(2), td:nth-child(3) { display: none; }
   .name { font-size: 17px; }
-  td:nth-child(4) { padding: 4px 0 0 54px; }
+  /* 日付は「〜」の前後の空白でだけ折り返す */
+  td:nth-child(4) { padding: 4px 0 0 54px; white-space: normal; word-break: keep-all; }
   /* 行の右端にアイコンを並べる */
   tr { position: relative; }
   .ops { position: absolute; top: 50%; right: 0; width: auto; transform: translateY(-50%); }
@@ -133,6 +133,13 @@ input[name=fullName] { max-width: 248px; }
   .op { width: 44px; height: 44px; padding: 0; border-color: transparent; }
   .op svg { display: block; }
   .op b { display: none; }
+}
+
+@media (max-width: 700px) {
+  header { gap: 30px; }
+  main { margin-top: 28px; }
+  h1 { font-size: 24px; }
+  .btn { padding: 0 14px; }
   form { padding: 24px 18px 0; }
   .pair.dates { display: block; }
   .actions .btn { flex: 1; min-width: 0; }
@@ -151,9 +158,9 @@ input[name=fullName] { max-width: 248px; }
   <table id="list">
     <thead><tr><th>氏名</th><th>性別</th><th>存命状況</th><th>生没年月日</th><th><span class="sr">操作</span></th></tr></thead>
     <tbody>
-      <tr data-name="見本 太郎" data-sex="male" data-life="deceased" data-birth="1901,," data-died="1978,4,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 太郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag deceased">故人</span></td><td><span>1901年<i class="to">〜</i>1978年4月</span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="見本 太郎さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="見本 太郎さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
-      <tr data-name="見本 花子" data-sex="female" data-life="deceased" data-birth="1908,11,3" data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 花子</span></td><td><span class="tag female">女性</span></td><td><span class="tag deceased">故人</span></td><td><span>1908年11月3日<i class="to">〜</i><span class="none">不明</span></span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="見本 花子さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="見本 花子さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
-      <tr data-name="架空 一郎" data-sex="male" data-life="living" data-birth="1955,7,21" data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>架空 一郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag living">存命</span></td><td><span>1955年7月21日<i class="to">〜</i></span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="架空 一郎さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="架空 一郎さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+      <tr data-name="見本 太郎" data-sex="male" data-life="deceased" data-birth="1901,," data-died="1978,4,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 太郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag deceased">故人</span></td><td><span>1901年 <i class="to">〜</i> 1978年4月</span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="見本 太郎さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="見本 太郎さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+      <tr data-name="見本 花子" data-sex="female" data-life="deceased" data-birth="1908,11,3" data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>見本 花子</span></td><td><span class="tag female">女性</span></td><td><span class="tag deceased">故人</span></td><td><span>1908年11月3日 <i class="to">〜</i> <span class="none">不明</span></span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="見本 花子さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="見本 花子さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
+      <tr data-name="架空 一郎" data-sex="male" data-life="living" data-birth="1955,7,21" data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>架空 一郎</span></td><td><span class="tag male">男性</span></td><td><span class="tag living">存命</span></td><td><span>1955年7月21日 <i class="to">〜</i> </span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="架空 一郎さんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="架空 一郎さんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
       <tr data-name="ミホン" data-sex="unknown" data-life="unknown" data-birth=",," data-died=",,"><td class="name"><span><i class="face"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#person"/></svg></i>ミホン</span></td><td><span class="tag unknown">不明</span></td><td><span class="tag unknown">不明</span></td><td><span class="none">—</span></td><td class="ops"><span><button class="op edit" type="button" data-edit aria-label="ミホンさんの詳細"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#id-card"/></svg><b>詳細</b></button><button class="op remove" type="button" data-remove aria-label="ミホンさんを削除"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#trash"/></svg><b>削除</b></button></span></td></tr>
     </tbody>
   </table>
