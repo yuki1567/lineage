@@ -24,6 +24,7 @@ export default defineConfig({
 	testDir: "e2e-tests",
 	outputDir: process.env.E2E_OUTPUT_DIR ?? "test-results",
 	forbidOnly: !!process.env.CI,
+	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
 	use: {
 		...devices["Desktop Chrome"],
 		timezoneId: "Asia/Tokyo",
