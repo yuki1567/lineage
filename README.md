@@ -58,7 +58,7 @@ docker compose exec web pnpm test
 - 動いている様子は `docker compose logs -f api web` で見る。
 - 通しのテストが失敗したときの記録は、`docker compose cp web:/tmp/test-results .` で取り出す。
 - DBの中身は `docker compose exec db psql -U app` で見る。
-- 依存パッケージは `docker compose exec web pnpm --filter web add <名前>` のように足す。足した後や、ほかの人の変更を取り込んだ後は、起動コマンドをもう一度実行すると、依存パッケージとDBが最新になる。
+- 依存パッケージは `docker compose exec web pnpm --filter web add --save-exact <名前>` のように、版を固定して足す。足した後や、ほかの人の変更を取り込んだ後は、起動コマンドをもう一度実行すると、依存パッケージとDBが最新になる。
 - 開発用のデータは `docker compose exec api pnpm db:seed` で入れる。DBの接続先は `api` コンテナにだけある。
 - マイグレーションを作った後も、起動コマンドをもう一度実行するとDBに当たる。
 - 同時に2つ動かすときは、`WEB_PORT=5174` を付けて画面のポートを変える。
@@ -142,7 +142,7 @@ docker compose exec -e DATABASE_URL=postgres://app@db:5432/e2e web pnpm test:e2e
 共通ハーネスの自動実装で、AIが動かすコマンドと、人が気を付けること。
 
 - 同じ `pnpm` のコマンドをコンテナを使わずに動かす。DBを使うコマンドは `scripts/with-db.sh pnpm test`、`scripts/with-db.sh pnpm test:e2e`、`scripts/with-db.sh psql` のように動かす。その間だけPostgreSQLが起動し、データは次のコマンドにも残る。
-- パッケージは、一番上のフォルダで `XDG_RUNTIME_DIR=$PWD/node_modules pnpm --filter web add <名前>` のように足す。消すときと `pnpm install` にも同じ変数を付ける。付けないと、サンドボックスの中ではpnpmのロックを作れず失敗する。
+- パッケージは、一番上のフォルダで `XDG_RUNTIME_DIR=$PWD/node_modules pnpm --filter web add --save-exact <名前>` のように、版を固定して足す。消すときと `pnpm install` にも同じ変数を付ける。付けないと、サンドボックスの中ではpnpmのロックを作れず失敗する。
 - インストール時にスクリプトを動かすパッケージは、`pnpm-workspace.yaml` の `allowBuilds` に人が書いてから任せる。書かないとインストールが失敗する。
 - AIのPRでは、`package.json` のコマンドと依存パッケージの変更を必ず見る。`test` などの中身を変えると、テストを動かさずにCIに合格できる。
 - `.github/ai-protected-paths` に書かれたファイルの名前を変えたときは、一覧も直す。古い名前のままだと守られない。
