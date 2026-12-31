@@ -15,3 +15,6 @@ allowBuilds:
 
 # DockerfileとNode.jsの版がずれたら、インストールを止める
 engineStrict: true
+
+# ないと、pnpm add が ^ を付け、版が固定されない
+saveExact: true
