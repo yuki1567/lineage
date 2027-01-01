@@ -936,3 +936,132 @@ test("保存の後の読み直しが5秒たっても終わらなければ、閉�
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 	expect(await screen.findByText("読み込めませんでした")).toBeTruthy();
 });
+
+test("削除に失敗した後に押し直して成功すると、読み直してから閉じ、行が消え、見出しが選ばれる", async () => {
+	let failing = true;
+	const server = fakeServer([taro, hanako], (call) =>
+		call.method === "PUT" && failing ? internalError() : undefined,
+	);
+	render(<PeoplePage />);
+	const dialog = await openDelete("見本 太郎");
+	await user.click(button(dialog, "削除"));
+	await within(dialog).findByText(
+		"削除できませんでした。もう一度お試しください",
+	);
+	failing = false;
+	await user.click(button(dialog, "削除"));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(server.puts()).toHaveLength(2);
+	expect(server.puts()[1]?.body).toEqual(detailBody({ status: "deleted" }));
+	expect(names()).toEqual(["見本 花子"]);
+	expect(document.activeElement).toBe(
+		screen.getByRole("heading", { level: 1 }),
+	);
+});
+
+test("削除に失敗した後に閉じるときの読み直しに失敗したら、閉じて、読み込みの失敗の表示を出す", async () => {
+	let failing = false;
+	fakeServer([taro], (call) => {
+		if (call.method === "PUT") return internalError();
+		return failing ? internalError() : undefined;
+	});
+	render(<PeoplePage />);
+	const dialog = await openDelete("見本 太郎");
+	await user.click(button(dialog, "削除"));
+	await within(dialog).findByText(
+		"削除できませんでした。もう一度お試しください",
+	);
+	failing = true;
+	await user.click(button(dialog, "やめる"));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(await screen.findByText("読み込めませんでした")).toBeTruthy();
+	expect(screen.queryByText("まだ誰もいません")).toBeNull();
+	expect(document.activeElement).toBe(
+		screen.getByRole("heading", { level: 1 }),
+	);
+});
+
+test.each(["閉じる", "×", "Escキー", "外側"])(
+	"保存に失敗した後は、「%s」で閉じるときも、読み直してから閉じる。もう保存はしない",
+	async (how) => {
+		const reload = heldReload();
+		const server = fakeServer([taro], (call) =>
+			call.method === "PUT" ? internalError() : reload.on(call),
+		);
+		render(<PeoplePage />);
+		const dialog = await openDetail("見本 太郎");
+		await user.click(button(dialog, "保存"));
+		await within(dialog).findByText(
+			"保存できませんでした。もう一度お試しください",
+		);
+		expect(server.gets()).toHaveLength(1);
+		reload.hold();
+		outside(dialog);
+		const closers = within(dialog).getAllByRole("button", { name: "閉じる" });
+		if (how === "閉じる") await user.click(closers[1] as HTMLElement);
+		else if (how === "×") await user.click(closers[0] as HTMLElement);
+		else if (how === "Escキー") cancel(dialog);
+		else clickOutside(dialog);
+		await waitFor(() => expect(server.gets()).toHaveLength(2));
+		expect(screen.getByRole("dialog")).toBeTruthy();
+		expect(button(dialog, "保存").disabled).toBe(true);
+		await act(async () => reload.release());
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(server.puts()).toHaveLength(1);
+	},
+);
+
+test("別の人物の詳細を開くと、前の人物の値と入力の誤りは残っていない", async () => {
+	fakeServer([taro, hanako]);
+	render(<PeoplePage />);
+	const first = await openDetail("見本 太郎");
+	await user.clear(field(first, "氏名"));
+	await user.click(button(first, "保存"));
+	await within(first).findByText("入力してください");
+	await user.click(
+		within(first).getAllByRole("button", { name: "閉じる" })[1] as HTMLElement,
+	);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+	later();
+	const second = await openDetail("見本 花子");
+	expect(field(second, "氏名").value).toBe("見本 花子");
+	expect(within(second).queryByText("入力してください")).toBeNull();
+	expect(
+		(within(second).getByRole("radio", { name: "女性" }) as HTMLInputElement)
+			.checked,
+	).toBe(true);
+	expect(
+		(within(second).getByRole("radio", { name: "存命" }) as HTMLInputElement)
+			.checked,
+	).toBe(true);
+	expect(
+		(
+			within(second).getByRole("textbox", {
+				name: "生年月日の年",
+			}) as HTMLInputElement
+		).value,
+	).toBe("1908");
+});
+
+test("故人から存命に直して保存すると、開き直した没年月日の欄は空になる", async () => {
+	fakeServer([taro]);
+	render(<PeoplePage />);
+	const dialog = await openDetail("見本 太郎");
+	await user.click(within(dialog).getByRole("radio", { name: "存命" }));
+	await user.click(button(dialog, "保存"));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	expect(screen.getAllByRole("row")[1]?.textContent).toContain("1901年 〜");
+	expect(screen.getAllByRole("row")[1]?.textContent).not.toContain("1978");
+
+	later();
+	const again = await openDetail("見本 太郎");
+	for (const part of ["年", "月", "日"])
+		expect(
+			(
+				within(again).getByRole("textbox", {
+					name: `没年月日の${part}`,
+				}) as HTMLInputElement
+			).value,
+		).toBe("");
+});
