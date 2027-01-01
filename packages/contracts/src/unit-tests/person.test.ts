@@ -4,6 +4,7 @@ import { personInputSchema } from "../person.ts";
 
 const none = { year: null, month: null, day: null };
 const person = (change: object = {}) => ({
+	status: "active",
 	fullName: "見本 太郎",
 	sex: "male",
 	lifeStatus: "living",
@@ -165,3 +166,16 @@ test("項目が足りないときは、誤りにする", () => {
 	const { sex: _, ...rest } = person();
 	expect(errorsOf(rest).map((error) => error.path)).toEqual(["sex"]);
 });
+
+test.each(["active", "deleted"])("status は %s を通す", (status) => {
+	expect(errorsOf(person({ status }))).toEqual([]);
+});
+
+test.each([undefined, "", "archived", "Active", 1, null])(
+	"status がないか、決めた値でなければ、誤りにする（%s）",
+	(status) => {
+		const value = { ...person(), status };
+		if (status === undefined) delete (value as { status?: unknown }).status;
+		expect(errorsOf(value).map((e) => e.path)).toEqual(["status"]);
+	},
+);

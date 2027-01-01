@@ -56,11 +56,15 @@ function fakeServer(
 			const failure = await put?.(call);
 			if (failure) return failure;
 			const id = call.path.split("/").at(-1) as string;
-			const body = (call.body ?? {}) as Omit<Person, "id">;
-			// 実際のAPIと同じく、氏名の前後の空白は取り除いて保存する
+			const { status, ...body } = (call.body ?? {}) as Omit<Person, "id"> & {
+				status: string;
+			};
+			// 実際のAPIと同じく、氏名の前後の空白は取り除いて保存し、削除した人物は一覧から除く。`status` は返さない
 			const rest = { ...body, fullName: body.fullName.trim() };
 			const index = people.findIndex((p) => p.id === id);
-			if (index >= 0) people[index] = { id, ...rest };
+			if (status === "deleted") {
+				if (index >= 0) people.splice(index, 1);
+			} else if (index >= 0) people[index] = { id, ...rest };
 			else people.unshift({ id, ...rest });
 			return new Response(null, { status: 204 });
 		}
@@ -196,13 +200,13 @@ test("一覧は、氏名、性別、存命状況、生没年月日の順に、�
 	expect(screen.getByText("4人")).toBeTruthy();
 	expect(
 		screen.getAllByRole("columnheader").map((header) => header.textContent),
-	).toEqual(["氏名", "性別", "存命状況", "生没年月日"]);
+	).toEqual(["氏名", "性別", "存命状況", "生没年月日", "操作"]);
 	const rows = screen.getAllByRole("row").slice(1);
 	expect(rows.map((row) => row.textContent)).toEqual([
-		"見本 太郎男性故人1901年 〜 1978年4月",
-		"見本 花子女性故人1908年11月3日 〜 不明",
-		"架空 一郎男性存命1955年7月21日 〜",
-		"ミホン不明不明—",
+		"見本 太郎男性故人1901年 〜 1978年4月詳細削除",
+		"見本 花子女性故人1908年11月3日 〜 不明詳細削除",
+		"架空 一郎男性存命1955年7月21日 〜詳細削除",
+		"ミホン不明不明—詳細削除",
 	]);
 });
 
@@ -243,6 +247,7 @@ test("登録すると、モーダルが閉じて、一覧の一番上に出る",
 	const [call] = puts(calls);
 	expect(call?.path).toMatch(/^\/api\/people\/[0-9a-f-]{36}$/);
 	expect(call?.body).toEqual({
+		status: "active",
 		fullName: "  新規 次郎 ",
 		sex: "male",
 		lifeStatus: "living",

@@ -1,7 +1,15 @@
-import { type ReactNode, useState } from "react";
-import { AddPersonDialog } from "./add-person-dialog.tsx";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PersonDialog } from "./add-person-dialog.tsx";
+import { DeletePersonDialog } from "./delete-person-dialog.tsx";
 import { PeopleTable } from "./people-table.tsx";
+import type { Person } from "./types.ts";
 import { usePeople } from "./use-people.ts";
+
+/** 開いているモーダル。詳細と削除は、閉じた後に戻すボタンも持つ */
+type Opened =
+	| { kind: "add"; id: string }
+	| { kind: "detail"; person: Person; button: HTMLButtonElement }
+	| { kind: "delete"; person: Person; button: HTMLButtonElement };
 
 const button =
 	"h-[38px] cursor-pointer whitespace-nowrap rounded-lg border px-[18px] phone:px-3.5";
@@ -21,9 +29,21 @@ const panelText = "mt-2.5 mb-[26px] text-sm text-sub";
 
 export function PeoplePage() {
 	const { state, reload } = usePeople();
-	// モーダルを開くたびにidを作る。開いていないときは null
-	const [adding, setAdding] = useState<string | null>(null);
-	const open = () => setAdding(crypto.randomUUID());
+	const [opened, setOpened] = useState<Opened | null>(null);
+	const open = () => setOpened({ kind: "add", id: crypto.randomUUID() });
+	const heading = useRef<HTMLHeadingElement>(null);
+	// 閉じた後に選ぶボタン。なくなっていれば、見出し「家族」を選ぶ
+	const returnTo = useRef<HTMLButtonElement | null>(null);
+	function close() {
+		if (opened && opened.kind !== "add") returnTo.current = opened.button;
+		setOpened(null);
+	}
+	useEffect(() => {
+		if (opened !== null || !returnTo.current) return;
+		const button = returnTo.current;
+		returnTo.current = null;
+		(button.isConnected ? button : heading.current)?.focus();
+	}, [opened]);
 	const isEmpty = state.status === "loaded" && state.people.length === 0;
 
 	return (
@@ -38,7 +58,11 @@ export function PeoplePage() {
 			</header>
 			<main className="mx-auto mt-11 mb-[120px] w-[min(1020px,90%)] phone:mt-7">
 				<div className="mb-[26px] flex items-center justify-between gap-4">
-					<h1 className="m-0 font-mincho text-[30px] font-semibold tracking-[.06em] text-ink phone:text-2xl">
+					<h1
+						ref={heading}
+						tabIndex={-1}
+						className="m-0 font-mincho text-[30px] font-semibold tracking-[.06em] text-ink outline-none phone:text-2xl"
+					>
 						家族
 						{state.status === "loaded" && !isEmpty && (
 							<small className="ml-1.5 font-sans text-sm font-normal tracking-normal text-sub">
@@ -82,18 +106,44 @@ export function PeoplePage() {
 					</Panel>
 				)}
 				{state.status === "loaded" && !isEmpty && (
-					<PeopleTable people={state.people} />
+					<PeopleTable
+						people={state.people}
+						onDetail={(person, button) =>
+							setOpened((now) => now ?? { kind: "detail", person, button })
+						}
+						onDelete={(person, button) =>
+							setOpened((now) => now ?? { kind: "delete", person, button })
+						}
+					/>
 				)}
 			</main>
-			{adding && (
-				<AddPersonDialog
-					key={adding}
-					id={adding}
-					onClose={() => setAdding(null)}
+			{opened?.kind === "add" && (
+				<PersonDialog
+					key={opened.id}
+					id={opened.id}
+					reload={reload}
+					onClose={close}
 					onRegistered={() => {
-						setAdding(null);
+						close();
 						reload();
 					}}
+				/>
+			)}
+			{opened?.kind === "detail" && (
+				<PersonDialog
+					key={opened.person.id}
+					id={opened.person.id}
+					person={opened.person}
+					reload={reload}
+					onClose={close}
+				/>
+			)}
+			{opened?.kind === "delete" && (
+				<DeletePersonDialog
+					key={opened.person.id}
+					person={opened.person}
+					reload={reload}
+					onClose={close}
 				/>
 			)}
 		</>

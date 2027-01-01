@@ -8,6 +8,13 @@
       "when": 1798504696518,
       "tag": "0000_glorious_terror",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798776903570,
+      "tag": "0001_careless_mojo",
+      "breakpoints": true
     }
   ]
 }

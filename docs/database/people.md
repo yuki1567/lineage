@@ -14,6 +14,7 @@
 | death_day | smallint | 可 |  |  |
 | created_at | timestamp with time zone |  | now() |  |
 | updated_at | timestamp with time zone |  | now() |  |
+| status | person_status（active, deleted） |  | 'active'::person_status |  |
 
 ## INDEX
 

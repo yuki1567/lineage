@@ -4,6 +4,9 @@
 /* 画面の幅が700px以下（700pxを含む）。`max-[700px]` は700pxちょうどを含まない */
 @custom-variant phone (@media (width <= 700px));
 
+/* 一覧の幅が900px以下（900pxを含む） */
+@custom-variant narrow (@media (width <= 900px));
+
 /* 色と書体は mock.html に合わせる */
 @theme {
 	--color-ink: #142b50;
@@ -14,6 +17,7 @@
 	--color-field-line: #d1d6dd;
 	--color-tint: #eff2f6;
 	--color-danger: #b3372b;
+	--color-danger-hover: #962c22;
 	--color-required: #d3381c;
 	--color-hover: #f4f6fa;
 	--color-disabled: #f0f1f4;

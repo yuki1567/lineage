@@ -8,7 +8,7 @@ export type PeopleState =
 	| { status: "error" }
 	| { status: "loaded"; people: Person[] };
 
-/** 全員を読み込む。ブラウザから直接読み、`reload` で読み直す */
+/** 全員を読み込む。ブラウザから直接読み、`reload` で読み直す。`reload` は、読み終わったら成功したかどうかを返す */
 export function usePeople() {
 	const [state, setState] = useState<PeopleState>({ status: "loading" });
 	// 古い読み込みの結果が、新しい結果を上書きしないようにする
@@ -21,8 +21,10 @@ export function usePeople() {
 		try {
 			const people = await parseResponse(api.people.$get());
 			if (mine === latest.current) setState({ status: "loaded", people });
+			return true;
 		} catch {
 			if (mine === latest.current) setState({ status: "error" });
+			return false;
 		}
 	}, []);
 

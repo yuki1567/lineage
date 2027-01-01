@@ -1,17 +1,12 @@
 import { personInputSchema, tokyoToday } from "contracts";
-import { parseResponse } from "hono/client";
-import {
-	type FormEvent,
-	type MouseEvent,
-	type PointerEvent,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { DetailedError, parseResponse } from "hono/client";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { api } from "../../api.ts";
 import { fieldMessages } from "../../error-messages.ts";
 import { type DateFields, DateInput, emptyDate } from "./date-input.tsx";
+import { Modal } from "./modal.tsx";
 import { toNumber } from "./to-digits.ts";
+import type { Person, PersonDate } from "./types.ts";
 
 type Sex = "male" | "female" | "unknown";
 type LifeStatus = "living" | "deceased" | "unknown";
@@ -57,7 +52,8 @@ const lifeChoices: { value: LifeStatus; label: string; color: string }[] = [
 	},
 ];
 
-const FAILED = "登録できませんでした。もう一度お試しください";
+const ADD_FAILED = "登録できませんでした。もう一度お試しください";
+const SAVE_FAILED = "保存できませんでした。もう一度お試しください";
 const fieldNames = ["fullName", "birthDate", "deathDate"];
 function toDate({ year, month, day }: DateFields) {
 	const date = {
@@ -81,6 +77,7 @@ type Values = {
 /** 入力欄の値から、送る形の人物を作る。故人以外のときは、入力欄に値が残っていても保存しない */
 function toPerson({ fullName, sex, lifeStatus, birth, death }: Values) {
 	return {
+		status: "active" as const,
 		fullName,
 		sex,
 		lifeStatus,
@@ -89,18 +86,13 @@ function toPerson({ fullName, sex, lifeStatus, birth, death }: Values) {
 	};
 }
 
-/** モーダルの外側（背景）かどうか */
-function isOutside(
-	event: MouseEvent<HTMLDialogElement> | PointerEvent<HTMLDialogElement>,
-) {
-	if (event.target !== event.currentTarget) return false;
-	const rect = event.currentTarget.getBoundingClientRect();
-	return (
-		event.clientX < rect.left ||
-		event.clientX > rect.right ||
-		event.clientY < rect.top ||
-		event.clientY > rect.bottom
-	);
+/** 一覧の日付を、入力欄の値にする。分からない部分は空の欄にする */
+function toFields(date: PersonDate): DateFields {
+	return {
+		year: date?.year?.toString() ?? "",
+		month: date?.month?.toString() ?? "",
+		day: date?.day?.toString() ?? "",
+	};
 }
 
 const buttonClass =
@@ -153,41 +145,56 @@ function Choices<T extends string>({
 }
 
 /**
- * 人物を登録するモーダル。開くたびに作り直されるので、入力は空から始まり、idも新しくなる。
- * 同じidで「登録」を押し直しても、人物は1人のまま
+ * 人物を登録するモーダルと、人物の詳細を見て直すモーダル。`person` を渡すと詳細になる。
+ * 開くたびに作り直されるので、登録は入力が空から始まり、idも新しくなる。
+ * 同じidで「登録」や「保存」を押し直しても、人物は1人のまま
  */
-export function AddPersonDialog({
+export function PersonDialog({
 	id,
+	person,
+	reload,
 	onClose,
 	onRegistered,
 }: {
 	id: string;
+	person?: Person;
+	/** 一覧を読み直し、読み終わったら成功したかどうかを返す */
+	reload: () => Promise<boolean>;
 	onClose: () => void;
-	onRegistered: () => void;
+	onRegistered?: () => void;
 }) {
-	const dialog = useRef<HTMLDialogElement>(null);
+	const editing = person !== undefined;
+	const titleId = useId();
+	const title = useRef<HTMLHeadingElement>(null);
 	const form = useRef<HTMLFormElement>(null);
-	const [fullName, setFullName] = useState("");
-	const [sex, setSex] = useState<Sex>("male");
-	const [lifeStatus, setLifeStatus] = useState<LifeStatus>("living");
-	const [birth, setBirth] = useState(emptyDate);
-	const [death, setDeath] = useState(emptyDate);
+	const [fullName, setFullName] = useState(person?.fullName ?? "");
+	const [sex, setSex] = useState<Sex>(person?.sex ?? "male");
+	const [lifeStatus, setLifeStatus] = useState<LifeStatus>(
+		person?.lifeStatus ?? "living",
+	);
+	const [birth, setBirth] = useState(
+		person ? toFields(person.birthDate) : emptyDate,
+	);
+	const [death, setDeath] = useState(
+		person ? toFields(person.deathDate) : emptyDate,
+	);
 	const [errors, setErrors] = useState<Record<string, string>>({});
 	// 直前に「登録」を押したときに誤りがあった項目。文が消えても、次に「登録」を押すまで場所を空けておく
 	const [checked, setChecked] = useState<string[]>([]);
 	// 「登録」を押すたびに増やし、誤りのある欄へ移るきっかけにする
 	const [focusCount, setFocusCount] = useState(0);
-	// 入力欄から外側へドラッグして離したときに閉じないよう、押した場所を覚える
-	const pressedOutside = useRef(false);
 	const [failed, setFailed] = useState(false);
+	// 送信中と、保存の後の読み直し中。どちらも操作できず、閉じられない
 	const [submitting, setSubmitting] = useState(false);
+	// 通信の失敗や500などで保存できたか分からなくなったら、閉じるときに読み直す
+	const uncertain = useRef(false);
+	const closing = useRef(false);
 
 	useEffect(() => {
-		const element = dialog.current;
-		if (element && !element.open) element.showModal();
-		// 開いてすぐ氏名を入力できるようにする
-		form.current?.querySelector<HTMLElement>('[name="fullName"]')?.focus();
-	}, []);
+		// 登録は、開いてすぐ氏名を入力できるようにする。詳細は、スマホのキーボードで内容が隠れないように、題名を選ぶ
+		if (editing) title.current?.focus();
+		else form.current?.querySelector<HTMLElement>('[name="fullName"]')?.focus();
+	}, [editing]);
 	// 「登録」を押したときだけ、誤りのある欄に移る。直している途中は動かさない
 	useEffect(() => {
 		if (focusCount > 0)
@@ -241,6 +248,8 @@ export function AddPersonDialog({
 				api.people[":id"].$put({ param: { id }, json: person }),
 			);
 		} catch (error) {
+			if (!(error instanceof DetailedError && error.statusCode === 400))
+				uncertain.current = true;
 			const shown = Object.fromEntries(
 				Object.entries(fieldMessages(error)).filter(([name]) =>
 					fieldNames.includes(name),
@@ -254,34 +263,29 @@ export function AddPersonDialog({
 			setSubmitting(false);
 			return;
 		}
-		onRegistered();
+		if (editing) {
+			await reload();
+			onClose();
+		} else onRegistered?.();
+	}
+
+	async function requestClose() {
+		if (submitting || closing.current) return;
+		closing.current = true;
+		if (editing && uncertain.current) {
+			setSubmitting(true);
+			await reload();
+		}
+		onClose();
 	}
 
 	return (
-		// biome-ignore lint/a11y/useKeyWithClickEvents: 外側を押すのはマウスだけの近道で、キーボードではEscキーで閉じる
-		<dialog
-			ref={dialog}
-			aria-labelledby="add-person-title"
+		<Modal
+			labelledBy={titleId}
+			busy={submitting}
+			ignoreQuickPress={editing}
+			onRequestClose={requestClose}
 			className="m-auto max-h-[94dvh] w-[min(580px,94%)] rounded-[18px] border-0 p-0 text-inherit backdrop:bg-backdrop"
-			onCancel={(event) => {
-				// Escキーは「やめる」と同じ。送信中は閉じない
-				event.preventDefault();
-				if (!submitting) onClose();
-			}}
-			onPointerDown={(event) => {
-				pressedOutside.current = isOutside(event);
-			}}
-			onClick={(event) => {
-				// 押したのも離したのも外側のときだけ、「やめる」と同じ動きにする。送信中は閉じない
-				if (pressedOutside.current && isOutside(event) && !submitting)
-					onClose();
-				pressedOutside.current = false;
-			}}
-			onClose={(event) => {
-				// ブラウザがEscキーでcancelを止めずに閉じたときも、状態をそろえる
-				if (submitting) event.currentTarget.showModal();
-				else onClose();
-			}}
 		>
 			<form
 				ref={form}
@@ -290,16 +294,18 @@ export function AddPersonDialog({
 				className="px-[34px] pt-7 phone:px-[18px] phone:pt-6"
 			>
 				<h2
-					id="add-person-title"
-					className="mb-[26px] text-center font-mincho text-[25px] font-semibold tracking-[.06em] text-ink"
+					ref={title}
+					id={titleId}
+					tabIndex={-1}
+					className="mb-[26px] text-center font-mincho text-[25px] font-semibold tracking-[.06em] text-ink outline-none [overflow-wrap:anywhere]"
 				>
-					人物追加
+					{editing ? "人物詳細" : "人物追加"}
 				</h2>
 				<button
 					type="button"
 					aria-label="閉じる"
 					disabled={submitting}
-					onClick={onClose}
+					onClick={requestClose}
 					className="absolute top-[18px] right-5 size-10 cursor-pointer rounded-lg border-0 bg-transparent p-0 text-2xl leading-none hover:bg-hover disabled:cursor-not-allowed disabled:opacity-60"
 				>
 					×
@@ -315,13 +321,14 @@ export function AddPersonDialog({
 						name="fullName"
 						value={fullName}
 						autoComplete="off"
+						disabled={submitting}
 						aria-invalid={!!errors.fullName}
 						aria-describedby="full-name-note"
 						onChange={(event) => {
 							setFullName(event.target.value);
 							recheck("fullName", { ...values, fullName: event.target.value });
 						}}
-						className="h-[38px] w-full max-w-[248px] rounded-lg border border-field-line bg-white px-3.5 aria-invalid:border-danger"
+						className="h-[38px] w-full max-w-[248px] rounded-lg border border-field-line bg-white px-3.5 aria-invalid:border-danger disabled:cursor-not-allowed disabled:bg-disabled"
 					/>
 				</label>
 				<p
@@ -382,28 +389,28 @@ export function AddPersonDialog({
 				<div className="sticky bottom-0 mt-7 border-t border-line bg-white pt-[18px] pb-6">
 					{failed && (
 						<p role="alert" className="mb-3 text-[13px] text-danger">
-							{FAILED}
+							{editing ? SAVE_FAILED : ADD_FAILED}
 						</p>
 					)}
 					<div className="flex justify-end gap-3">
 						<button
 							type="button"
 							disabled={submitting}
-							onClick={onClose}
+							onClick={requestClose}
 							className={`${buttonClass} border-field-line bg-white`}
 						>
-							やめる
+							{editing ? "閉じる" : "やめる"}
 						</button>
 						<button
 							type="submit"
 							disabled={submitting}
 							className={`${buttonClass} border-ink bg-ink text-white hover:bg-ink-hover`}
 						>
-							登録
+							{editing ? "保存" : "登録"}
 						</button>
 					</div>
 				</div>
 			</form>
-		</dialog>
+		</Modal>
 	);
 }
