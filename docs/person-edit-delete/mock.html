@@ -112,7 +112,7 @@ input[name=fullName] { max-width: 248px; }
 .failed { margin: 0 0 12px; color: var(--danger); font-size: 13px; }
 #confirm .failed { margin: 16px 0 0; text-align: center; }
 
-[hidden] { display: none !important; }
+[hidden] { display: none; }
 
 /* 一覧は、900px以下で縦に並べる */
 @media (max-width: 900px) {
@@ -205,7 +205,7 @@ input[name=fullName] { max-width: 248px; }
 
 <dialog id="confirm" aria-labelledby="confirm-title">
   <div>
-    <h2 id="confirm-title"></h2>
+    <h2 id="confirm-title">〇〇さんを削除しますか？</h2>
     <p class="failed" id="remove-failed" role="alert" hidden>削除できませんでした。もう一度お試しください</p>
     <div class="actions">
       <button class="btn" type="button" data-close>やめる</button>
@@ -214,7 +214,7 @@ input[name=fullName] { max-width: 248px; }
   </div>
 </dialog>
 
-<nav class="states" aria-label="モックの表示の切り替え"><span>モックの表示：</span><a href="#">一覧</a><a href="#edit-error">保存の失敗</a><a href="#remove-error">削除の失敗</a></nav>
+<nav class="states" aria-label="モックの表示の切り替え"><span>モックの表示：</span><a href="#top">一覧</a><a href="#edit-error">保存の失敗</a><a href="#remove-error">削除の失敗</a></nav>
 
 <script>
 const $ = (selector) => document.querySelector(selector);
