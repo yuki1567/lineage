@@ -844,6 +844,29 @@ test("返事が来たら、5秒のタイマーは止める", async () => {
 	expect(timer.count()).toBe(0);
 });
 
+test("返事のヘッダーが届いても、本文が5秒たっても終わらなければ、読み込みの失敗の表示になる", async () => {
+	const timer = fiveSecondTimer();
+	fakeServer([taro], (call) => {
+		if (call.method !== "GET") return undefined;
+		const stalled = new ReadableStream({
+			start(controller) {
+				call.signal?.addEventListener("abort", () =>
+					controller.error(new DOMException("aborted", "AbortError")),
+				);
+			},
+		});
+		return new Response(stalled, {
+			headers: { "content-type": "application/json" },
+		});
+	});
+	render(<PeoplePage />);
+	expect(await screen.findByText("読み込んでいます")).toBeTruthy();
+	await act(async () => {});
+	expect(timer.count()).toBe(1);
+	await timer.fire();
+	expect(await screen.findByText("読み込めませんでした")).toBeTruthy();
+});
+
 test("登録は、5秒たっても返事がなければ、登録の失敗の文になり、押し直せる", async () => {
 	const timer = fiveSecondTimer();
 	fakeServer([taro], (call) =>
