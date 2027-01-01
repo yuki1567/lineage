@@ -500,3 +500,48 @@ test("幅320pxでも、100文字の氏名と長い日付で横にはみ出さず
 	await expect(confirm).toBeHidden();
 	await expect(rowOf(page, name)).toHaveCount(0);
 });
+
+test("詳細と削除の確認は、内側から外側へドラッグして離しても閉じず、外側を押すと閉じる", async ({
+	page,
+}) => {
+	const name = uniqueName();
+	await register(page, { fullName: name });
+	await page.goto("/");
+
+	await rowOf(page, name)
+		.getByRole("button", { name: `${name}さんの詳細` })
+		.click();
+	const detail = page.getByRole("dialog", { name: "人物詳細" });
+	await page.waitForTimeout(600);
+	const field = detail.getByRole("textbox", { name: "氏名" });
+	const box = await field.boundingBox();
+	if (!box) throw new Error("氏名の欄が見つからない");
+	await page.mouse.move(box.x + 5, box.y + 5);
+	await page.mouse.down();
+	await page.mouse.move(2, 2);
+	await page.mouse.up();
+	await expect(detail).toBeVisible();
+	await page.mouse.click(2, 2);
+	await expect(detail).toBeHidden();
+
+	await rowOf(page, name)
+		.getByRole("button", { name: `${name}さんを削除` })
+		.click();
+	const confirm = page.getByRole("dialog", {
+		name: `${name}さんを削除しますか？`,
+	});
+	await page.waitForTimeout(600);
+	const cancel = await confirm
+		.getByRole("button", { name: "やめる" })
+		.boundingBox();
+	if (!cancel) throw new Error("やめるが見つからない");
+	await page.mouse.move(cancel.x + 5, cancel.y + 5);
+	await page.mouse.down();
+	await page.mouse.move(2, 2);
+	await page.mouse.up();
+	await expect(confirm).toBeVisible();
+	await expect(rowOf(page, name)).toHaveCount(1);
+	await page.mouse.click(2, 2);
+	await expect(confirm).toBeHidden();
+	await expect(rowOf(page, name)).toHaveCount(1);
+});

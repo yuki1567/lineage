@@ -414,6 +414,25 @@ test("APIが返す入力の誤りは、欄の下に出し、開いたまま。�
 	expect(server.gets()).toHaveLength(1);
 });
 
+test("出す欄のない400で保存が断られたら、決めた文を出して開いたままで、入力は残る", async () => {
+	fakeServer([taro], (call) =>
+		call.method === "PUT"
+			? Response.json({ code: "invalid_input", fields: [] }, { status: 400 })
+			: undefined,
+	);
+	render(<PeoplePage />);
+	const dialog = await openDetail("見本 太郎");
+	await user.type(field(dialog, "氏名"), "あ");
+	await user.click(button(dialog, "保存"));
+	expect(
+		await within(dialog).findByText(
+			"保存できませんでした。もう一度お試しください",
+		),
+	).toBeTruthy();
+	expect(screen.getByRole("dialog")).toBeTruthy();
+	expect(field(dialog, "氏名").value).toBe("見本 太郎あ");
+});
+
 test.each([
 	["500", () => internalError()],
 	[

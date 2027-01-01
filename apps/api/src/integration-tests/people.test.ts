@@ -1,4 +1,5 @@
 import { startTestDb } from "db/testing";
+import { sql } from "drizzle-orm";
 import { afterEach, expect, test, vi } from "vitest";
 import { createApp } from "../app.ts";
 
@@ -250,7 +251,9 @@ test.each(["not-a-uuid", "11111111-1111-1111-8111-111111111111"])(
 		const { testDb, put, list } = await setup();
 		await using _ = testDb;
 		expect((await put(id, body())).status).toBe(400);
+		expect((await put(id, body({ status: "deleted" }))).status).toBe(400);
 		expect(await list()).toEqual([]);
+		expect((await testDb.db.query.people.findMany()).length).toBe(0);
 	},
 );
 
@@ -446,4 +449,14 @@ test("削除のときも、ほかの項目は同じ決まりで確かめる", as
 	await using _ = testDb;
 	const response = await put(A, body({ status: "deleted", fullName: " " }));
 	expect(response.status).toBe(400);
+});
+
+test("status を指定せずに入った行は、有効として一覧に出る", async () => {
+	const { testDb, list } = await setup();
+	await using _ = testDb;
+	await testDb.db.execute(
+		sql`insert into people (id, full_name, sex, life_status) values (${A}, '既存 太郎', 'male', 'living')`,
+	);
+	expect((await statusOf(testDb, A))?.status).toBe("active");
+	expect(await list()).toEqual([shown(A, body({ fullName: "既存 太郎" }))]);
 });
