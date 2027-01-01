@@ -1,4 +1,5 @@
-import type { Page } from "@playwright/test";
+/// <reference lib="dom" />
+import { type Locator, type Page, test as plainTest } from "@playwright/test";
 import { expect, test } from "./test.ts";
 
 // 同じDBに何度登録しても、ほかの人物と区別できるようにする
@@ -545,3 +546,213 @@ test("詳細と削除の確認は、内側から外側へドラッグして離�
 	await expect(confirm).toBeHidden();
 	await expect(rowOf(page, name)).toHaveCount(1);
 });
+
+/** 要素の中の文字が、何行に分かれて出ているか */
+const lineCount = (locator: Locator) =>
+	locator.evaluate((element) => {
+		const tops = new Set<number>();
+		const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			for (const rect of range.getClientRects()) tops.add(Math.round(rect.top));
+		}
+		return tops.size;
+	});
+
+test("幅901pxでは、氏名が長くても、タグと見出しと生没年月日を折り返さない", async ({
+	page,
+}) => {
+	const name = `${uniqueName()}${"a".repeat(80)}`;
+	await register(page, {
+		fullName: name,
+		lifeStatus: "deceased",
+		birthDate: { year: 1901, month: 12, day: 31 },
+		deathDate: { year: 1978, month: 12, day: 31 },
+	});
+	await page.setViewportSize({ width: 901, height: 800 });
+	await page.goto("/");
+	const cells = rowOf(page, name).locator("td");
+	await expect(cells.first()).toBeVisible();
+	expect(await lineCount(cells.first())).toBeGreaterThan(1);
+	expect(await lineCount(cells.nth(1))).toBe(1);
+	expect(await lineCount(cells.nth(2))).toBe(1);
+	expect(await lineCount(cells.nth(3))).toBe(1);
+	for (const title of ["性別", "存命状況", "生没年月日"]) {
+		expect(
+			await lineCount(page.getByRole("columnheader", { name: title })),
+		).toBe(1);
+	}
+});
+
+test("幅900px以下では、生没年月日は「〜」の前後の空白でだけ折り返す", async ({
+	page,
+}) => {
+	const name = uniqueName();
+	await register(page, {
+		fullName: name,
+		lifeStatus: "deceased",
+		birthDate: { year: 1901, month: 12, day: 31 },
+		deathDate: { year: 1978, month: 12, day: 31 },
+	});
+	await page.goto("/");
+	await expect(rowOf(page, name)).toBeVisible();
+	for (const width of [900, 390, 320]) {
+		await page.setViewportSize({ width, height: 800 });
+		const breaks = await rowOf(page, name)
+			.locator("td")
+			.nth(3)
+			.evaluate((cell) => {
+				const text = cell.textContent ?? "";
+				const found: string[] = [];
+				let previous: number | null = null;
+				let offset = 0;
+				const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+				for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+					const length = node.textContent?.length ?? 0;
+					for (let i = 0; i < length; i++) {
+						const range = document.createRange();
+						range.setStart(node, i);
+						range.setEnd(node, i + 1);
+						const rect = range.getClientRects()[0];
+						if (!rect) continue;
+						if (previous !== null && Math.round(rect.top) !== previous)
+							found.push(`${text[offset + i - 1]}|${text[offset + i]}`);
+						previous = Math.round(rect.top);
+					}
+					offset += length;
+				}
+				return found;
+			});
+		// 折り返してよいのは、「〜」の前後の空白の位置だけ
+		for (const place of breaks) expect(place).toMatch(/^( \|.|.\| )$/);
+	}
+});
+
+test("スマホの幅でも、詳細と確認をどの閉じ方で閉じても、押したボタンが選ばれる", async ({
+	page,
+}) => {
+	const name = uniqueName();
+	await register(page, { fullName: name });
+	await page.setViewportSize({ width: 390, height: 800 });
+	await page.goto("/");
+	const detail = rowOf(page, name).getByRole("button", {
+		name: `${name}さんの詳細`,
+	});
+	const remove = rowOf(page, name).getByRole("button", {
+		name: `${name}さんを削除`,
+	});
+	const dialog = page.getByRole("dialog", { name: "人物詳細" });
+	for (const how of ["×", "閉じる", "Esc", "外側"]) {
+		await detail.click();
+		await expect(
+			dialog.getByRole("heading", { name: "人物詳細" }),
+		).toBeFocused();
+		await page.waitForTimeout(600);
+		const close = dialog.getByRole("button", { name: "閉じる" });
+		if (how === "×") await close.first().click();
+		if (how === "閉じる") await close.last().click();
+		if (how === "Esc") await page.keyboard.press("Escape");
+		if (how === "外側") await page.mouse.click(2, 2);
+		await expect(dialog).toBeHidden();
+		await expect(detail).toBeFocused();
+	}
+	const confirm = page.getByRole("dialog", {
+		name: `${name}さんを削除しますか？`,
+	});
+	for (const how of ["やめる", "Esc", "外側"]) {
+		await remove.click();
+		await expect(confirm.getByRole("button", { name: "やめる" })).toBeFocused();
+		await page.waitForTimeout(600);
+		if (how === "やめる")
+			await confirm.getByRole("button", { name: "やめる" }).click();
+		if (how === "Esc") await page.keyboard.press("Escape");
+		if (how === "外側") await page.mouse.click(2, 2);
+		await expect(confirm).toBeHidden();
+		await expect(remove).toBeFocused();
+	}
+	// 開いた直後にEnterを押しても、「やめる」が押されて閉じるだけで、削除はされない
+	await remove.click();
+	await page.waitForTimeout(600);
+	await page.keyboard.press("Enter");
+	await expect(confirm).toBeHidden();
+	await expect(rowOf(page, name)).toHaveCount(1);
+});
+
+// 失敗の応答は、ブラウザのコンソールにエラーを出すので、共通の test は使えない
+plainTest(
+	"幅320pxでも、入力の誤りと、保存と削除の失敗の文で、横にはみ出さず操作できる",
+	async ({ page }) => {
+		const name = `${uniqueName()}${"あ".repeat(60)}`.slice(0, 100);
+		await register(page, {
+			fullName: name,
+			lifeStatus: "deceased",
+			birthDate: { year: 1901, month: 12, day: 31 },
+			deathDate: { year: 1978, month: 12, day: 31 },
+		});
+		await page.route("**/api/people/*", (route) =>
+			route.request().method() === "PUT"
+				? route.fulfill({ status: 500 })
+				: route.continue(),
+		);
+		await page.setViewportSize({ width: 320, height: 640 });
+		await page.goto("/");
+		const noOverflow = async () =>
+			expect(
+				await page.evaluate(
+					"document.documentElement.scrollWidth <= document.documentElement.clientWidth",
+				),
+			).toBe(true);
+		await rowOf(page, name)
+			.getByRole("button", { name: `${name}さんの詳細` })
+			.click();
+		const dialog = page.getByRole("dialog", { name: "人物詳細" });
+		await page.waitForTimeout(600);
+		await dialog.getByRole("textbox", { name: "氏名" }).fill("");
+		await dialog.getByRole("textbox", { name: "生年月日の年" }).fill("");
+		await dialog.getByRole("textbox", { name: "生年月日の月" }).fill("3");
+		await dialog.getByRole("button", { name: "保存" }).click();
+		await expect(
+			dialog.getByText("入力してください", { exact: true }),
+		).toBeVisible();
+		await expect(dialog.getByText("年を入力してください")).toBeVisible();
+		await noOverflow();
+		expect(
+			await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
+		).toBe(true);
+		await dialog.getByRole("textbox", { name: "氏名" }).fill(name);
+		await dialog.getByRole("textbox", { name: "生年月日の年" }).fill("1901");
+		await dialog.getByRole("button", { name: "保存" }).click();
+		await expect(
+			dialog.getByText("保存できませんでした。もう一度お試しください"),
+		).toBeVisible();
+		await noOverflow();
+		for (const title of ["保存", "閉じる"]) {
+			const control = dialog.getByRole("button", { name: title }).last();
+			await control.scrollIntoViewIfNeeded();
+			await expect(control).toBeInViewport({ ratio: 1 });
+		}
+		await dialog.getByRole("button", { name: "閉じる" }).last().click();
+		await expect(dialog).toBeHidden();
+
+		await rowOf(page, name)
+			.getByRole("button", { name: `${name}さんを削除` })
+			.click();
+		const confirm = page.getByRole("dialog", {
+			name: `${name}さんを削除しますか？`,
+		});
+		await page.waitForTimeout(600);
+		await confirm.getByRole("button", { name: "削除" }).click();
+		await expect(
+			confirm.getByText("削除できませんでした。もう一度お試しください"),
+		).toBeVisible();
+		await noOverflow();
+		for (const title of ["やめる", "削除"]) {
+			await expect(confirm.getByRole("button", { name: title })).toBeInViewport(
+				{
+					ratio: 1,
+				},
+			);
+		}
+	},
+);
