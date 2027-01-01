@@ -16,7 +16,7 @@ const lifeTags = {
 function Tag({ label, color }: { label: string; color: string }) {
 	return (
 		<span
-			className={`inline-block rounded-full px-3 py-px text-[13px] ${color}`}
+			className={`inline-block whitespace-nowrap rounded-full px-3 py-px text-[13px] ${color}`}
 		>
 			{label}
 		</span>
@@ -58,7 +58,7 @@ export function PeopleTable({
 					{["氏名", "性別", "存命状況", "生没年月日"].map((title, index) => (
 						<th
 							key={title}
-							className={`border-y border-line px-4 py-2 text-left text-[13px] font-normal text-sub ${index === 0 ? "pl-[70px]" : ""}`}
+							className={`border-y border-line px-4 py-2 text-left text-[13px] whitespace-nowrap font-normal text-sub ${index === 0 ? "pl-[70px]" : ""}`}
 						>
 							{title}
 						</th>
