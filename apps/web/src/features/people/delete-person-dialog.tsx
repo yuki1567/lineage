@@ -78,10 +78,10 @@ export function DeletePersonDialog({
 			onRequestClose={requestClose}
 			className="m-auto max-h-[94dvh] w-[min(440px,94%)] rounded-[18px] border-0 p-0 text-inherit backdrop:bg-backdrop"
 		>
-			<div className="px-[34px] pt-7 pb-6 phone:px-[18px]">
+			<div className="px-[34px] pt-7 pb-6">
 				<h2
 					id={titleId}
-					className="m-0 font-mincho text-xl font-semibold tracking-[.06em] text-ink [overflow-wrap:anywhere]"
+					className="m-0 text-center font-mincho text-xl font-semibold tracking-[.06em] text-ink [overflow-wrap:anywhere]"
 				>
 					{person.fullName}さんを削除しますか？
 				</h2>
