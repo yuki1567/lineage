@@ -1,3 +1,4 @@
+import { IdCard, Trash2 } from "lucide-react";
 import { lifeDates } from "./life-dates.ts";
 import type { Person } from "./types.ts";
 
@@ -36,12 +37,23 @@ function LifeDates({ person }: { person: Person }) {
 }
 
 const cell =
-	"h-14 border-b border-line px-4 py-2 tabular-nums phone:block phone:h-auto phone:border-0 phone:p-0";
+	"h-14 border-b border-line px-4 py-2 tabular-nums narrow:block narrow:h-auto narrow:border-0 narrow:p-0";
 
-export function PeopleTable({ people }: { people: Person[] }) {
+const operation =
+	"inline-flex h-8 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg border border-field-line bg-white px-3.5 text-[13px] hover:bg-hover narrow:size-11 narrow:border-transparent narrow:p-0";
+
+export function PeopleTable({
+	people,
+	onDetail,
+	onDelete,
+}: {
+	people: Person[];
+	onDetail: (person: Person, button: HTMLButtonElement) => void;
+	onDelete: (person: Person, button: HTMLButtonElement) => void;
+}) {
 	return (
-		<table className="w-full border-collapse phone:block">
-			<thead className="phone:hidden">
+		<table className="w-full border-collapse narrow:block">
+			<thead className="narrow:hidden">
 				<tr>
 					{["氏名", "性別", "存命状況", "生没年月日"].map((title, index) => (
 						<th
@@ -51,15 +63,20 @@ export function PeopleTable({ people }: { people: Person[] }) {
 							{title}
 						</th>
 					))}
+					<th className="w-[1%] border-y border-line px-4 py-2">
+						<span className="sr-only">操作</span>
+					</th>
 				</tr>
 			</thead>
-			<tbody className="phone:block phone:border-t phone:border-line">
+			<tbody className="narrow:block narrow:border-t narrow:border-line">
 				{people.map((person) => (
 					<tr
 						key={person.id}
-						className="phone:block phone:border-b phone:border-line phone:py-3"
+						className="narrow:relative narrow:block narrow:border-b narrow:border-line narrow:py-3 narrow:pr-[92px]"
 					>
-						<td className={`${cell} font-mincho text-[17px] tracking-[.06em]`}>
+						<td
+							className={`${cell} font-mincho text-[17px] tracking-[.06em] [overflow-wrap:anywhere]`}
+						>
 							<span className="flex items-center gap-4">
 								<i
 									aria-hidden="true"
@@ -77,16 +94,40 @@ export function PeopleTable({ people }: { people: Person[] }) {
 								{person.fullName}
 							</span>
 						</td>
-						<td className={`${cell} phone:hidden`}>
+						<td className={`${cell} narrow:hidden`}>
 							<Tag {...sexTags[person.sex]} />
 						</td>
-						<td className={`${cell} phone:hidden`}>
+						<td className={`${cell} narrow:hidden`}>
 							<Tag {...lifeTags[person.lifeStatus]} />
 						</td>
 						<td
-							className={`${cell} phone:pt-1 phone:pl-[54px] phone:text-[13px]`}
+							className={`${cell} whitespace-nowrap narrow:pt-1 narrow:pl-[54px] narrow:text-[13px] narrow:whitespace-normal narrow:[word-break:keep-all]`}
 						>
 							<LifeDates person={person} />
+						</td>
+						<td
+							className={`${cell} narrow:absolute narrow:top-1/2 narrow:right-0 narrow:w-auto narrow:-translate-y-1/2`}
+						>
+							<span className="flex justify-end gap-2 narrow:gap-0">
+								<button
+									type="button"
+									aria-label={`${person.fullName}さんの詳細`}
+									className={operation}
+									onClick={(event) => onDetail(person, event.currentTarget)}
+								>
+									<IdCard className="hidden size-5 narrow:block" />
+									<span className="narrow:hidden">詳細</span>
+								</button>
+								<button
+									type="button"
+									aria-label={`${person.fullName}さんを削除`}
+									className={`${operation} text-danger`}
+									onClick={(event) => onDelete(person, event.currentTarget)}
+								>
+									<Trash2 className="hidden size-5 narrow:block" />
+									<span className="narrow:hidden">削除</span>
+								</button>
+							</span>
 						</td>
 					</tr>
 				))}
