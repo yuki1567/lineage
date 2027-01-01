@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const sexSchema = z.enum(["male", "female", "unknown"]);
+export const personStatusSchema = z.enum(["active", "deleted"]);
 export const lifeStatusSchema = z.enum(["living", "deceased", "unknown"]);
 
 /** 分からない部分は null にする。日付全体がなければ、日付そのものを null にする */
@@ -88,6 +89,7 @@ export function personInputSchema(today?: () => DateParts) {
 	});
 	return z
 		.object({
+			status: personStatusSchema,
 			fullName: z.string().trim().min(1).max(100),
 			sex: sexSchema,
 			lifeStatus: lifeStatusSchema,

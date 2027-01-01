@@ -10,6 +10,7 @@ const date = (year: number, month: number | null, day: number | null) => ({
 	day,
 });
 const body = (change: object = {}) => ({
+	status: "active",
 	fullName: "見本 太郎",
 	sex: "male",
 	lifeStatus: "living",
@@ -17,6 +18,11 @@ const body = (change: object = {}) => ({
 	deathDate: null,
 	...change,
 });
+/** 一覧が返す形。`status` は入らない */
+const shown = (id: string, value: object) => {
+	const { status: _, ...rest } = value as { status?: string };
+	return { id, ...rest };
+};
 type Person = { id: string; fullName: string; [key: string]: unknown };
 type InputError = {
 	code: string;
@@ -61,8 +67,8 @@ test("登録した人物を、登録の新しい順に返す", async () => {
 		(await put(B, body({ fullName: "ミホン", sex: "unknown" }))).status,
 	).toBe(204);
 	expect(await list()).toEqual([
-		{ id: B, ...body({ fullName: "ミホン", sex: "unknown" }) },
-		{ id: A, ...first },
+		shown(B, body({ fullName: "ミホン", sex: "unknown" })),
+		shown(A, first),
 	]);
 });
 
@@ -81,8 +87,8 @@ test("同じidで2回送ると、人物は1人のまま2回目の内容に置き
 	});
 	expect((await put(A, second)).status).toBe(204);
 	expect(await list()).toEqual([
-		{ id: B, ...body({ fullName: "あと" }) },
-		{ id: A, ...second },
+		shown(B, body({ fullName: "あと" })),
+		shown(A, second),
 	]);
 
 	const after = await testDb.db.query.people.findMany();
@@ -328,7 +334,7 @@ test("同じidで送り直すと、日付や存命状況も2回目の内容に�
 	);
 	const second = body({ lifeStatus: "unknown", sex: "unknown" });
 	expect((await put(A, second)).status).toBe(204);
-	expect(await list()).toEqual([{ id: A, ...second }]);
+	expect(await list()).toEqual([shown(A, second)]);
 });
 
 test("人物が500人いても、全員を登録の新しい順に返す", async () => {
@@ -343,4 +349,101 @@ test("人物が500人いても、全員を登録の新しい順に返す", async
 	const people = await list();
 	expect(people).toHaveLength(500);
 	expect(people.map((p) => p.id)).toEqual([...ids].reverse());
+});
+
+const statusOf = async (
+	testDb: {
+		db: {
+			query: {
+				people: {
+					findMany: () => Promise<
+						{ id: string; status: string; createdAt: Date; updatedAt: Date }[]
+					>;
+				};
+			};
+		};
+	},
+	id: string,
+) => (await testDb.db.query.people.findMany()).find((row) => row.id === id);
+
+test("削除すると一覧から消え、行は status が deleted のまま残る。created_at は変わらず、updated_at は進む", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	await put(A, body({ fullName: "残す" }));
+	await put(B, body({ fullName: "消す" }));
+	const before = await statusOf(testDb, B);
+	await new Promise((resolve) => setTimeout(resolve, 10));
+
+	expect(
+		(await put(B, body({ fullName: "消す", status: "deleted" }))).status,
+	).toBe(204);
+	expect(await list()).toEqual([shown(A, body({ fullName: "残す" }))]);
+	const after = await statusOf(testDb, B);
+	expect(after?.status).toBe("deleted");
+	expect(after?.createdAt).toEqual(before?.createdAt);
+	expect(after?.updatedAt.getTime()).toBeGreaterThan(
+		before?.updatedAt.getTime() ?? 0,
+	);
+});
+
+test("同じ削除を2回送っても、どちらも204で、一覧には出ない", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	await put(A, body());
+	const deleted = body({ status: "deleted" });
+	expect((await put(A, deleted)).status).toBe(204);
+	expect((await put(A, deleted)).status).toBe(204);
+	expect(await list()).toEqual([]);
+	expect((await testDb.db.query.people.findMany()).length).toBe(1);
+});
+
+test("登録されていないidに削除を送っても204で、deleted の行が増え、一覧には出ない", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	expect((await put(A, body({ status: "deleted" }))).status).toBe(204);
+	expect(await list()).toEqual([]);
+	expect((await statusOf(testDb, A))?.status).toBe("deleted");
+});
+
+test("削除済みのidに active を送ると、一覧に戻る", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	await put(A, body({ status: "deleted" }));
+	await put(A, body({ fullName: "戻った" }));
+	expect(await list()).toEqual([shown(A, body({ fullName: "戻った" }))]);
+});
+
+test("編集しても、一覧での位置は変わらない", async () => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	await put(A, body({ fullName: "一人目" }));
+	await put(B, body({ fullName: "二人目" }));
+	await put(A, body({ fullName: "直した" }));
+	expect((await list()).map((p) => p.fullName)).toEqual(["二人目", "直した"]);
+});
+
+test.each([
+	["status がない", undefined],
+	["status が空の文字", ""],
+	["status が知らない値", "archived"],
+	["status が大文字", "ACTIVE"],
+	["status が数", 1],
+	["status が null", null],
+])("%s本文は400を返し、何も書かない", async (_name, status) => {
+	const { testDb, put, list } = await setup();
+	await using _ = testDb;
+	const value = { ...body(), status };
+	if (status === undefined) delete (value as { status?: unknown }).status;
+	const response = await put(A, value);
+	expect(response.status).toBe(400);
+	expect((await errorOf(response)).fields[0]?.path).toEqual(["status"]);
+	expect((await testDb.db.query.people.findMany()).length).toBe(0);
+	expect(await list()).toEqual([]);
+});
+
+test("削除のときも、ほかの項目は同じ決まりで確かめる", async () => {
+	const { testDb, put } = await setup();
+	await using _ = testDb;
+	const response = await put(A, body({ status: "deleted", fullName: " " }));
+	expect(response.status).toBe(400);
 });
