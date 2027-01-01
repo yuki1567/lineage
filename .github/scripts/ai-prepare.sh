@@ -27,12 +27,19 @@ gh api -X DELETE "$api/issues/$ISSUE/labels/ai-blocked" --silent 2>/dev/null || 
 blockers=$(gh api --paginate "$api/issues/$ISSUE/dependencies/blocked_by" --jq '.[] | select(.state == "open") | .html_url')
 [ -z "$blockers" ] || stop "先に終わらせるIssueが残っています: ${blockers//$'\n'/ }"
 
+if [ "$MODE" = new ] && design=$(grep -A 1000 -E '^## 設計書[[:space:]]*$' <<<"$BODY"); then
+  paths=$(sed '1d;/^## /,$d' <<<"$design" | grep -oE 'docs/[^][:space:]`()（）、。]+' || true)
+  [ -n "$paths" ] || stop 'Issueの「設計書」に、設計書の場所（docs/…）が書かれていません'
+  while read -r path; do
+    [ -e "$path" ] || stop "設計書（${path}）がmainにありません。設計書のPRをマージしてください"
+  done <<<"$paths"
+fi
+
 refs=$(gh api --paginate "$api/git/matching-refs/heads/feature/$ISSUE" --jq '.[] | "\(.object.sha) \(.ref)"')
 refs=$(grep -E "^[0-9a-f]+ refs/heads/feature/$ISSUE(-|$)" <<<"$refs" || true)
 case $(grep -c . <<<"$refs" || true) in
   0)
     [ "$MODE" = new ] || stop "作業ブランチ（feature/${ISSUE}…）が見つかりません"
-    ! grep -qE '^## 設計書[[:space:]]*$' <<<"$BODY" || stop "設計書をpushした作業ブランチ（feature/$ISSUE-…）が見つかりません"
     branch=feature/$ISSUE
     base=$(git rev-parse HEAD)
     ;;
